@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <JuceHeader.h>
@@ -8,9 +9,10 @@ public:
     VND_AMPSAudioProcessor();
     ~VND_AMPSAudioProcessor() override = default;
 
-    void prepareToPlay(double, int) override;
+    void prepareToPlay(double sampleRate, int samplesPerBlock) override;
     void releaseResources() override;
-    bool isBusesLayoutSupported(const BusesLayout&) const override;
+    bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
+
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -35,6 +37,9 @@ public:
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
+
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> masterSmoother;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VND_AMPSAudioProcessor)
 };

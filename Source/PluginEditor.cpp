@@ -1,3 +1,4 @@
+
 #include "PluginEditor.h"
 
 VND_AMPSAudioProcessorEditor::VND_AMPSAudioProcessorEditor(
@@ -6,22 +7,49 @@ VND_AMPSAudioProcessorEditor::VND_AMPSAudioProcessorEditor(
 {
     setSize(620, 420);
 
-    masterSlider.setSliderStyle(juce::Slider::RotaryHorizontalVerticalDrag);
-    masterSlider.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 80, 24);
-    masterSlider.setColour(juce::Slider::rotarySliderFillColourId,
-                           juce::Colour(0xffd98a3b));
-    masterSlider.setColour(juce::Slider::thumbColourId,
-                           juce::Colour(0xfff0c477));
+    auto setupKnob = [](juce::Slider& slider)
+    {
+        slider.setSliderStyle(
+            juce::Slider::RotaryHorizontalVerticalDrag);
 
+        slider.setTextBoxStyle(
+            juce::Slider::TextBoxBelow, false, 80, 24);
+
+        slider.setColour(
+            juce::Slider::rotarySliderFillColourId,
+            juce::Colour(0xffd98a3b));
+
+        slider.setColour(
+            juce::Slider::thumbColourId,
+            juce::Colour(0xfff0c477));
+    };
+
+    setupKnob(gainSlider);
+    setupKnob(masterSlider);
+
+    addAndMakeVisible(gainSlider);
     addAndMakeVisible(masterSlider);
+
+    gainLabel.setText("GAIN", juce::dontSendNotification);
+    gainLabel.setJustificationType(juce::Justification::centred);
+    gainLabel.setColour(
+        juce::Label::textColourId, juce::Colours::white);
 
     masterLabel.setText("MASTER", juce::dontSendNotification);
     masterLabel.setJustificationType(juce::Justification::centred);
-    masterLabel.setColour(juce::Label::textColourId, juce::Colours::white);
+    masterLabel.setColour(
+        juce::Label::textColourId, juce::Colours::white);
+
+    addAndMakeVisible(gainLabel);
     addAndMakeVisible(masterLabel);
 
-    masterAttachment = std::make_unique<SliderAttachment>(
-        audioProcessor.parameters, "master", masterSlider);
+    gainAttachment =
+        std::make_unique<SliderAttachment>(
+            audioProcessor.parameters, "gain", gainSlider);
+
+    masterAttachment =
+        std::make_unique<SliderAttachment>(
+            audioProcessor.parameters, "master", masterSlider);
 }
 
 void VND_AMPSAudioProcessorEditor::paint(juce::Graphics& g)
@@ -38,13 +66,16 @@ void VND_AMPSAudioProcessorEditor::paint(juce::Graphics& g)
 
     g.setColour(juce::Colour(0xffdfc16a));
     g.setFont(juce::Font(11.0f, juce::Font::bold));
-    g.drawText("GUITAR AMPLIFIER  |  DEVELOPMENT BUILD",
+    g.drawText("HIGH GAIN PREAMP  |  DEVELOPMENT BUILD",
                0, 82, getWidth(), 24,
                juce::Justification::centred);
 }
 
 void VND_AMPSAudioProcessorEditor::resized()
 {
-    masterSlider.setBounds(220, 145, 180, 180);
-    masterLabel.setBounds(220, 315, 180, 25);
+    gainSlider.setBounds(125, 145, 180, 180);
+    gainLabel.setBounds(125, 315, 180, 25);
+
+    masterSlider.setBounds(315, 145, 180, 180);
+    masterLabel.setBounds(315, 315, 180, 25);
 }
