@@ -2,3 +2,5 @@ build/
 Source_backup/
 .DS_Store
 *.user
+
+*.bak
