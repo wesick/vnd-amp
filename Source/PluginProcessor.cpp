@@ -1,6 +1,49 @@
-
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+
+namespace
+{
+constexpr int chunkSize = 32;   // how often knob movements reach the filters
+
+struct Preset
+{
+    const char* name;
+    std::vector<std::pair<const char*, float>> values;   // anything not listed goes to its default
+};
+
+const std::vector<Preset>& getPresets()
+{
+    using namespace vnd;
+    static const std::vector<Preset> presets
+    {
+        { "Default", {} },
+        { "Rhythm - Poison Tight (drive > 51)", { { "model", us51 }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5.5f }, { "odLevel", 7.5f }, { "gain", 4.5f }, { "bass", 5 }, { "mid", 5 }, { "treble", 5.5f }, { "cabType", 6 }, { "micType", 4 }, { "tight", 70 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
+        { "Rhythm - Prog Clarity", { { "model", prog }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 6.5f }, { "gain", 4 }, { "bass", 5 }, { "mid", 5.5f }, { "treble", 5.5f }, { "cabType", 2 }, { "micType", 5 }, { "tight", 100 }, { "gateThr", -58 }, { "gateRel", 40 }, { "palmAmt", 60 } } },
+        { "Rhythm - Hardcore Chug (metal > Rect)", { { "model", rectified }, { "distOn", 1 }, { "distType", 0 }, { "distDrive", 3.5f }, { "distMid", 6.5f }, { "distLevel", 4 }, { "gain", 3 }, { "bass", 5.5f }, { "mid", 6 }, { "treble", 5 }, { "cabType", 6 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -56 }, { "gateRel", 35 }, { "palmAmt", 65 } } },
+        { "Rhythm - Rectified Wall", { { "model", rectified }, { "odOn", 1 }, { "odDrive", 1 }, { "odLevel", 7 }, { "gain", 5 }, { "bass", 4.5f }, { "mid", 5.5f }, { "treble", 5.5f }, { "cabType", 6 }, { "micType", 0 }, { "tight", 80 }, { "palmAmt", 60 } } },
+        { "Rhythm - Brit Rock", { { "model", brit }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 6.5f }, { "treble", 5.5f }, { "cabType", 1 }, { "micType", 4 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
+        { "Lead - Singing Solo", { { "model", solo }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 4.5f }, { "odLevel", 6.5f }, { "gain", 6 }, { "bass", 5 }, { "mid", 6.5f }, { "treble", 5 }, { "cabType", 0 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 32 }, { "roomDecay", 5 }, { "gateRel", 160 }, { "palmAmt", 30 } } },
+        { "Lead - Prog Fluid", { { "model", prog }, { "compOn", 1 }, { "compAmt", 45 }, { "odOn", 1 }, { "odDrive", 2.5f }, { "odLevel", 6.5f }, { "gain", 6 }, { "mid", 7 }, { "treble", 4.5f }, { "cabType", 0 }, { "micType", 5 }, { "width", 45 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 30 } } },
+        { "Clean - Glass Hall", { { "model", clean }, { "compOn", 1 }, { "compAmt", 45 }, { "gain", 4 }, { "treble", 5.5f }, { "cabType", 3 }, { "micType", 3 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 40 }, { "tight", 40 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 35 } } },
+        { "Bass - Grind Mix", { { "model", bassGrind }, { "gain", 5.5f }, { "blend", 60 }, { "bass", 5.5f }, { "mid", 5 }, { "treble", 5.5f }, { "cabType", 4 }, { "micType", 1 }, { "tight", 20 }, { "loCut", 30 }, { "hiCut", 8000 }, { "palmOn", 0 }, { "gateThr", -66 } } },
+        { "Bass - Clean Punch", { { "model", bassGrind }, { "compOn", 1 }, { "compAmt", 50 }, { "gain", 2.5f }, { "blend", 20 }, { "bass", 6 }, { "mid", 5.5f }, { "treble", 5 }, { "cabType", 5 }, { "micType", 3 }, { "tight", 20 }, { "loCut", 28 }, { "hiCut", 12000 }, { "palmOn", 0 }, { "gateOn", 0 } } },
+
+        { "VND Style - US 51", { { "model", us51 }, { "cabType", 0 } } },
+
+        { "Clean - Crystal", { { "model", vClean }, { "gain", 4 }, { "bass", 4.5f }, { "mid", 5.5f }, { "treble", 5 }, { "presence", 4.5f }, { "cabType", 25 }, { "micType", 3 }, { "tight", 30 }, { "compOn", 1 }, { "compAmt", 30 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 25 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 22 }, { "roomDecay", 4 } } },
+        { "Clean - Edge Of Breakup", { { "model", vClean }, { "gain", 7 }, { "bass", 4 }, { "mid", 6.5f }, { "treble", 5 }, { "master", 5.5f }, { "cabType", 27 }, { "micType", 5 }, { "tight", 40 }, { "gateOn", 0 }, { "palmOn", 0 }, { "roomOn", 1 }, { "roomType", 0 }, { "roomMix", 18 } } },
+        { "Vrunch - Vintage Crunch", { { "model", vrunch }, { "gain", 5.5f }, { "bass", 5.5f }, { "mid", 6 }, { "treble", 5 }, { "master", 5 }, { "cabType", 10 }, { "micType", 5 }, { "tight", 50 }, { "gateThr", -70 }, { "palmAmt", 25 } } },
+        { "Vrunch - Doom Stack", { { "model", vrunch }, { "gain", 8 }, { "bass", 6.5f }, { "mid", 6 }, { "treble", 4.5f }, { "master", 6 }, { "depth", 6 }, { "cabType", 24 }, { "micType", 4 }, { "tight", 40 }, { "gateThr", -66 }, { "palmAmt", 35 } } },
+        { "Varshal - Rock Rhythm", { { "model", varshal }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 6 }, { "treble", 5 }, { "cabType", 8 }, { "micType", 4 }, { "tight", 60 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
+        { "Varshal - Hot Lead", { { "model", varshal }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 7 }, { "mid", 6.5f }, { "cabType", 30 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 28 }, { "gateRel", 160 }, { "palmAmt", 25 } } },
+        { "Veavy - Metal Rhythm", { { "model", veavy }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 4.5f }, { "bass", 5 }, { "mid", 5 }, { "treble", 4.5f }, { "presence", 4.5f }, { "depth", 5.5f }, { "cabType", 14 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -58 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
+        { "Vesa - Modern Wall", { { "model", vesa }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odLevel", 7 }, { "gain", 5 }, { "bass", 4.5f }, { "mid", 5 }, { "treble", 5.5f }, { "cabType", 12 }, { "micType", 4 }, { "tight", 80 }, { "gateThr", -58 }, { "gateRel", 50 }, { "palmAmt", 60 } } },
+        { "Voldano - Big Rhythm", { { "model", voldano }, { "gain", 5 }, { "bass", 5 }, { "mid", 5.5f }, { "treble", 4.5f }, { "presence", 4 }, { "cabType", 18 }, { "micType", 4 }, { "tight", 75 }, { "gateThr", -62 }, { "gateRel", 60 }, { "palmAmt", 50 } } },
+        { "Voldano - Super Lead", { { "model", voldano }, { "gain", 7 }, { "bass", 5 }, { "mid", 6.5f }, { "treble", 4.5f }, { "cabType", 16 }, { "micType", 5 }, { "width", 35 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 25 } } },
+    };
+    return presets;
+}
+}
 
 VND_AMPSAudioProcessor::VND_AMPSAudioProcessor()
     : AudioProcessor(BusesProperties()
@@ -8,86 +51,571 @@ VND_AMPSAudioProcessor::VND_AMPSAudioProcessor()
         .withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "VND_PARAMS", createParameters())
 {
+    startTimerHz(20);
 }
 
-juce::AudioProcessorValueTreeState::ParameterLayout
-VND_AMPSAudioProcessor::createParameters()
+VND_AMPSAudioProcessor::~VND_AMPSAudioProcessor()
+{
+    stopTimer();
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::createParameters()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"gain", 1},
-        "Gain",
-        juce::NormalisableRange<float>(0.0f, 10.0f, 0.01f),
-        5.0f));
+    const auto number = [&layout](const char* id, const char* name, float lo, float hi, float def,
+                                  const char* unit = "", int decimals = 1, float centre = 0)
+    {
+        juce::NormalisableRange<float> range(lo, hi);
+        if (centre > 0) range.setSkewForCentre(centre);
+        const juce::String suffix(unit);
+        layout.add(std::make_unique<juce::AudioParameterFloat>(
+            juce::ParameterID { id, 1 }, name, range, def,
+            juce::AudioParameterFloatAttributes().withLabel(suffix).withStringFromValueFunction(
+                [suffix, decimals](float v, int)
+                {
+                    const auto text = decimals > 0 ? juce::String(v, decimals) : juce::String(juce::roundToInt(v));
+                    return suffix.isEmpty() ? text : text + " " + suffix;
+                })));
+    };
+    const auto choice = [&layout](const char* id, const char* name, juce::StringArray items, int def)
+    {
+        layout.add(std::make_unique<juce::AudioParameterChoice>(juce::ParameterID { id, 1 }, name, items, def));
+    };
+    const auto toggle = [&layout](const char* id, const char* name, bool def)
+    {
+        layout.add(std::make_unique<juce::AudioParameterBool>(juce::ParameterID { id, 1 }, name, def));
+    };
 
-    layout.add(std::make_unique<juce::AudioParameterFloat>(
-        juce::ParameterID{"master", 1},
-        "Master",
-        juce::NormalisableRange<float>(0.0f, 1.5f, 0.001f),
-        0.8f));
+    choice("inMode", "Input Mode", { "Mono (Left)", "Mono (Right)", "Stereo" }, 0);
+    number("inGain", "Input", -24, 24, 0, "dB");
+
+    layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { "pitch", 1 }, "Pitch", -4, 4, 0,
+        juce::AudioParameterIntAttributes().withLabel("st").withStringFromValueFunction(
+            [](int v, int) { return (v > 0 ? "+" : "") + juce::String(v) + " st"; })));
+    choice("quality", "Quality", { "x4", "x8" }, 1);
+
+    toggle("gateOn", "Gate On", true);
+    number("gateThr", "Gate Threshold", -90, -20, -62, "dB");
+    number("gateRel", "Gate Release", 10, 400, 80, "ms", 0, 80);
+
+    choice("model", "Amp", { "VND Clean", "VND Brit", "VND Solo", "VND Prog", "VND Bass Grind", "VND US 51", "VND Rectified",
+                             "Clean", "Vrunch", "Varshal", "Veavy", "Vesa", "Voldano" }, vnd::varshal);
+    toggle("valveOn", "Valve Power On", true);
+    choice("valve", "Power Valves", { "Stock", "EL34", "6L6", "EL84" }, vnd::valveStock);
+    number("gain", "Gain", 0, 10, 5);
+    number("tight", "Tight", 20, 350, 80, "Hz", 0, 100);
+    number("bass", "Bass", 0, 10, 5);
+    number("mid", "Mid", 0, 10, 5);
+    number("treble", "Treble", 0, 10, 5);
+    number("presence", "Presence", 0, 10, 5);
+    number("depth", "Depth", 0, 10, 5);
+    number("master", "Master", 0, 10, 4);
+    number("blend", "Bass Drive Blend", 0, 100, 70, "%", 0);
+
+    toggle("compOn", "Compressor On", false);
+    number("compAmt", "Compressor Amount", 0, 100, 40, "%", 0);
+    number("compAtk", "Compressor Attack", 1, 60, 15, "ms", 0, 15);
+    number("compLvl", "Compressor Level", -12, 12, 0, "dB");
+
+    toggle("odOn", "Overdrive On", false);
+    number("odDrive", "Overdrive Drive", 0, 10, 2);
+    number("odTone", "Overdrive Tone", 0, 10, 5);
+    number("odLevel", "Overdrive Level", 0, 10, 6);
+
+    toggle("distOn", "Distortion On", false);
+    choice("distType", "Distortion Type", { "Metal", "Vintage", "Modern", "Muff" }, 0);
+    number("distDrive", "Distortion Drive", 0, 10, 5);
+    number("distTone", "Distortion Tone", 0, 10, 5);
+    number("distMid", "Distortion Mid", 0, 10, 5);
+    number("distLevel", "Distortion Level", 0, 10, 5);
+
+    toggle("roomOn", "Room On", false);
+    choice("roomType", "Room Type", { "Studio Room", "Chamber", "Plate", "Hall", "Arena" }, 0);
+    number("roomMix", "Room Mix", 0, 100, 25, "%", 0);
+    number("roomDecay", "Room Decay", 0, 10, 5);
+
+    toggle("palmOn", "Palm Control On", true);
+    number("palmAmt", "Palm Control Amount", 0, 100, 50, "%", 0);
+    number("palmSens", "Palm Control Sensitivity", 0, 100, 35, "%", 0);
+    number("palmFreq", "Palm Control Freq", 70, 250, 120, "Hz", 0, 125);
+
+    toggle("cabOn", "Cab On", true);
+    choice("cabSrc", "Cab Source", { "Built-in", "User IR" }, 0);
+    choice("cabType", "Cabinet", { "British 4x12 V30", "British 4x12 Greenback", "German 4x12 V30",
+                                   "American 2x12 Open", "Bass 8x10", "Bass 4x10 + Tweeter", "American 4x12 Oversized V30",
+                                   "2x12 Varshal 1960", "4x12 Varshal 1960",
+                                   "2x12 Varshal Vintage", "4x12 Varshal Vintage",
+                                   "2x12 Vesa Oversized", "4x12 Vesa Oversized",
+                                   "2x12 Vnlg Pro", "4x12 Vnlg Pro",
+                                   "2x12 Vrange", "4x12 Vrange",
+                                   "2x12 Voldano", "4x12 Voldano",
+                                   "2x12 Veavy", "4x12 Veavy",
+                                   "2x12 Vogner", "4x12 Vogner",
+                                   "2x12 Viezel", "4x12 Viezel",
+                                   "2x12 Vender", "4x12 Vender",
+                                   "2x12 Valnico Blue", "4x12 Valnico Blue",
+                                   "2x12 Vriedman", "4x12 Vriedman" }, 7 + 1);
+    choice("micType", "Microphone", { "Dynamic 57", "Dynamic 421", "Ribbon 121", "Condenser 87", "57 + 421", "57 + 121" }, 4);
+    number("micPos", "Mic Position", 0, 100, 30, "%", 0);
+    number("micDist", "Mic Distance", 0, 100, 10, "%", 0);
+
+    number("loCut", "Low Cut", 20, 250, 70, "Hz", 0, 80);
+    number("hiCut", "High Cut", 3000, 20000, 10000, "Hz", 0, 9000);
+    number("width", "Width", 0, 100, 0, "%", 0);
+    number("output", "Output", -30, 12, 0, "dB");
 
     return layout;
 }
 
-void VND_AMPSAudioProcessor::prepareToPlay(double sampleRate, int)
+bool VND_AMPSAudioProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
-    gainSmoother.reset(sampleRate, 0.02);
-    masterSmoother.reset(sampleRate, 0.02);
-
-    gainSmoother.setCurrentAndTargetValue(
-        parameters.getRawParameterValue("gain")->load());
-
-    masterSmoother.setCurrentAndTargetValue(
-        parameters.getRawParameterValue("master")->load());
+    const auto in = layouts.getMainInputChannelSet(), out = layouts.getMainOutputChannelSet();
+    const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
+    return (in == mono && (out == mono || out == stereo)) || (in == stereo && out == stereo);
 }
 
-void VND_AMPSAudioProcessor::releaseResources()
+vnd::AmpSettings VND_AMPSAudioProcessor::readAmpSettings() const
 {
-}
-bool VND_AMPSAudioProcessor::isBusesLayoutSupported(
-    const BusesLayout& layouts) const
-{
-    const auto output = layouts.getMainOutputChannelSet();
-
-    return output == juce::AudioChannelSet::mono()
-        || output == juce::AudioChannelSet::stereo();
+    return { value("gain"), value("tight"), value("bass"), value("mid"), value("treble"),
+             value("presence"), value("depth"), value("master"), value("blend"),
+             value("odOn"), value("odDrive"), value("odTone"), value("odLevel"),
+             value("distOn"), value("distDrive"), value("distTone"), value("distMid"), value("distLevel") };
 }
 
-void VND_AMPSAudioProcessor::processBlock(
-    juce::AudioBuffer<float>& buffer,
-    juce::MidiBuffer&)
+void VND_AMPSAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
 {
-    juce::ScopedNoDenormals noDenormals;
+    currentRate = sampleRate;
+    maxBlock = juce::jmax(chunkSize, samplesPerBlock);
 
-    const float gainTarget =
-        parameters.getRawParameterValue("gain")->load();
-
-    const float masterTarget =
-        parameters.getRawParameterValue("master")->load();
-
-    gainSmoother.setTargetValue(gainTarget);
-    masterSmoother.setTargetValue(masterTarget);
-
-    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+    // x4 and x8 at 44.1/48k. Higher session rates need less to reach the same quality
+    const int less = sampleRate < 60000 ? 0 : sampleRate < 120000 ? 1 : 2;
+    for (int q = 0; q < 2; ++q)
     {
-        const float gain = gainSmoother.getNextValue();
-        const float master = masterSmoother.getNextValue();
+        oversampling[q] = std::make_unique<juce::dsp::Oversampling<float>>(
+            (size_t) 2, (size_t) juce::jmax(1, 2 + q - less), juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+        oversampling[q]->initProcessing((size_t) chunkSize);
+    }
+    qualityNow = (int) value("quality");
+    pitch.prepare(sampleRate);
+    tuner.prepare(sampleRate);
+    updateLatency();
 
-        // Preamp drive
-        const float drive = 1.0f + gain * 4.0f;
+    ampNow = readAmpSettings();
+    modelNow = (int) value("model");
+    distTypeNow = (int) value("distType");
+    valveNow = value("valveOn") > 0.5f ? (int) value("valve") : (int) vnd::valveOff;
+    modelFade = 1.0;
+    for (auto& a : amps)
+    {
+        a.prepare(oversampledRate(qualityNow));
+        a.update(modelNow, distTypeNow, valveNow, ampNow);
+    }
+    compressor.prepare(sampleRate);
+    reverb.prepare(sampleRate);
 
-        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+    gate.prepare(sampleRate);
+    palm.prepare(sampleRate);
+    widener.prepare(sampleRate);
+
+    work.setSize(2, maxBlock);
+    dry.setSize(2, maxBlock);
+    gateGains.assign((size_t) maxBlock, 1.0f);
+    palmCuts.assign((size_t) maxBlock, 0.0f);
+    for (int c = 0; c < 2; ++c)
+        for (int i = 0; i < 2; ++i) { lowCut[c][i].reset(); highCut[c][i].reset(); }
+    lowCutNow = highCutNow = 0;
+
+    for (auto* s : { &inputGain, &outputGain, &width, &cabMix, &compMix, &roomMix, &tunerMute }) s->reset(sampleRate, 0.02);
+    inputGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(value("inGain")));
+    outputGain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(value("output")));
+    width.setCurrentAndTargetValue(value("width") * 0.008f);
+    cabMix.setCurrentAndTargetValue(value("cabOn") > 0.5f ? 1.0f : 0.0f);
+
+    compMix.setCurrentAndTargetValue(value("compOn"));
+    roomMix.setCurrentAndTargetValue(0.0f);
+    tunerMute.setCurrentAndTargetValue(tunerOn ? 0.0f : 1.0f);
+
+    // Loaded before prepare(), so the very first block already has its cabinet
+    cabinetDirty = true;
+    updateCabinet();
+    cabinet.prepare({ sampleRate, (juce::uint32) maxBlock, 2 });
+}
+
+void VND_AMPSAudioProcessor::updateLatency()
+{
+    const auto& o = oversampling[(size_t) value("quality")];
+    if (o == nullptr) return;
+    const int wanted = juce::roundToInt(o->getLatencyInSamples())
+                     + vnd::PitchShifter::latency((int) value("pitch"), (int) value("model") == vnd::bassGrind, currentRate);
+    if (wanted != getLatencySamples()) setLatencySamples(wanted);
+}
+
+void VND_AMPSAudioProcessor::updateCabinet()
+{
+    const juce::ScopedLock sl(irLock);
+
+    const vnd::CabSettings wanted { (int) value("cabType"), (int) value("micType"), value("micPos"), value("micDist") };
+    const int source = value("cabSrc") > 0.5f && ! userIR.samples.empty() ? 1 : 0;
+
+    if (! cabinetDirty.exchange(false) && source == loadedSource && (source == 1 || wanted == loadedCab))
+        return;
+
+    loadedSource = source;
+    loadedCab = wanted;
+
+    const double rate = source == 1 ? userIR.rate : currentRate;
+    const auto ir = source == 1 ? userIR.samples : vnd::makeCabinetIR(wanted, rate);
+
+    juce::AudioBuffer<float> buffer(1, (int) ir.size());
+    buffer.copyFrom(0, 0, ir.data(), (int) ir.size());
+    cabinet.loadImpulseResponse(std::move(buffer), rate, juce::dsp::Convolution::Stereo::no,
+                                juce::dsp::Convolution::Trim::no, juce::dsp::Convolution::Normalise::no);
+}
+
+void VND_AMPSAudioProcessor::processAmp(int channels, int numSamples)
+{
+    const auto target = readAmpSettings();
+    const int wantedModel = (int) value("model"), wantedType = (int) value("distType"), wantedQuality = (int) value("quality"),
+              wantedValve = value("valveOn") > 0.5f ? (int) value("valve") : (int) vnd::valveOff;
+    const auto differs = [&] { return wantedModel != modelNow || wantedType != distTypeNow || wantedQuality != qualityNow || wantedValve != valveNow; };
+    const double knobSpeed = 1.0 - std::exp(-chunkSize / (0.015 * currentRate));
+    const double fadeStep = 1.0 / (0.008 * currentRate);
+
+    for (int start = 0; start < numSamples; start += chunkSize)
+    {
+        const int n = juce::jmin(chunkSize, numSamples - start);
+
+        // Changing amp: fade out, swap, fade in, so there is no click
+        const bool swapping = differs();
+        if (swapping && modelFade <= 0.0)
         {
-            const float input = buffer.getSample(channel, sample);
+            modelNow = wantedModel;
+            distTypeNow = wantedType;
+            valveNow = wantedValve;
+            if (qualityNow != wantedQuality)
+            {
+                qualityNow = wantedQuality;
+                oversampling[qualityNow]->reset();
+                for (auto& a : amps) a.prepare(oversampledRate(qualityNow));
+            }
+            ampNow = target;
+            for (auto& a : amps) { a.reset(); a.update(modelNow, distTypeNow, valveNow, ampNow); }
+        }
+        else if (! ampNow.closeTo(target))
+        {
+            ampNow.moveTowards(target, knobSpeed);
+            for (auto& a : amps) a.update(modelNow, distTypeNow, valveNow, ampNow);
+        }
 
-            // Normalized soft saturation
-            const float saturated =
-                std::tanh(input * drive) / std::tanh(drive);
+        auto block = juce::dsp::AudioBlock<float>(work).getSubsetChannelBlock(0, (size_t) channels)
+                         .getSubBlock((size_t) start, (size_t) n);
+        auto up = oversampling[qualityNow]->processSamplesUp(block);
+        for (int c = 0; c < channels; ++c)
+        {
+            auto* d = up.getChannelPointer((size_t) c);
+            for (size_t i = 0; i < up.getNumSamples(); ++i)
+                d[i] = (float) amps[c].process(d[i]);
+        }
+        oversampling[qualityNow]->processSamplesDown(block);
 
-            buffer.setSample(channel, sample, saturated * master);
+        const double direction = differs() ? -fadeStep : fadeStep;
+        for (int i = start; i < start + n; ++i)
+        {
+            modelFade = juce::jlimit(0.0, 1.0, modelFade + direction);
+            for (int c = 0; c < channels; ++c)
+                work.getWritePointer(c)[i] *= (float) modelFade;
         }
     }
+}
+
+void VND_AMPSAudioProcessor::processChunk(float* const* out, int numOut, int numSamples)
+{
+    const int inMode = (int) value("inMode");
+    const int numIn = juce::jmin(2, getMainBusNumInputChannels());
+    const int channels = inMode == 2 && numIn == 2 && numOut == 2 ? 2 : 1;
+    const int firstInput = inMode == 1 && numIn == 2 ? 1 : 0;
+
+    // A bass is all lows by nature, so there the control waits for a much bigger build-up
+    palm.set(value("palmOn") > 0.5f, value("palmAmt"), value("palmFreq"),
+             10.0 - 0.16 * value("palmSens") + (modelNow == vnd::bassGrind ? 14.0 : 0.0));
+
+    // Input level, gate and palm mute detection on the clean signal
+    gate.set(value("gateOn") > 0.5f, value("gateThr"), value("gateRel"));
+    inputGain.setTargetValue(juce::Decibels::decibelsToGain(value("inGain")));
+    pitch.set((int) value("pitch"), (int) value("model") == vnd::bassGrind);
+    const bool tuning = tunerOn;
+    float peakIn = 0;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float g = inputGain.getNextValue();
+        float detector = 0;
+        double in[2] {};
+        for (int c = 0; c < channels; ++c)
+        {
+            in[c] = out[channels == 2 ? c : firstInput][i] * g;
+            if (! std::isfinite(in[c])) in[c] = 0;      // never let a broken plugin before us poison the filters
+        }
+        if (tuning) tuner.push((float) in[0]);
+        pitch.process(in, channels);
+        for (int c = 0; c < channels; ++c)
+        {
+            const float x = (float) in[c];
+            work.getWritePointer(c)[i] = x;
+            if (std::abs(x) > std::abs(detector)) detector = x;
+        }
+        peakIn = juce::jmax(peakIn, std::abs(detector));
+        gateGains[(size_t) i] = (float) gate.next(detector);
+        palmCuts[(size_t) i] = (float) palm.detect(detector);
+    }
+    if (peakIn > inputPeak.load()) inputPeak = peakIn;
+    gateOpen = gate.isOpen();
+
+    // Compressor pedal, both channels share one gain
+    compMix.setTargetValue(value("compOn"));
+    if (compMix.isSmoothing() || compMix.getTargetValue() > 0.0f)
+    {
+        compressor.set(value("compAmt"), value("compAtk"), value("compLvl"));
+        for (int i = 0; i < numSamples; ++i)
+        {
+            const float mix = compMix.getNextValue();
+            float loudest = work.getSample(0, i);
+            if (channels == 2 && std::abs(work.getSample(1, i)) > std::abs(loudest)) loudest = work.getSample(1, i);
+            const float g = 1.0f + mix * ((float) compressor.gainFor(loudest) - 1.0f);
+            for (int c = 0; c < channels; ++c) work.getWritePointer(c)[i] *= g;
+        }
+    }
+
+    processAmp(channels, numSamples);
+
+    for (int c = 0; c < channels; ++c)
+        juce::FloatVectorOperations::multiply(work.getWritePointer(c), gateGains.data(), numSamples);
+    if (channels == 1)
+        work.copyFrom(1, 0, work, 0, 0, numSamples);
+
+    // Cabinet
+    cabMix.setTargetValue(value("cabOn") > 0.5f ? 1.0f : 0.0f);
+    for (int c = 0; c < 2; ++c) dry.copyFrom(c, 0, work, c, 0, numSamples);
+    {
+        auto block = juce::dsp::AudioBlock<float>(work).getSubBlock(0, (size_t) numSamples);
+        cabinet.process(juce::dsp::ProcessContextReplacing<float>(block));
+    }
+
+    // Mix section
+    const double lc = value("loCut"), hc = value("hiCut");
+    const double k = 1.0 - std::exp(-numSamples / (0.02 * currentRate));
+    const auto glide = [k](double& now, double target)
+    {
+        if (std::abs(now - target) < 1.0e-9) return false;
+        now = now <= 0 || std::abs(target - now) < 0.05 ? target : now + k * (target - now);
+        return true;
+    };
+    if (glide(lowCutNow, lc))
+        for (auto& ch : lowCut) { ch[0].highPass(currentRate, lowCutNow, 0.541); ch[1].highPass(currentRate, lowCutNow, 1.307); }
+    if (glide(highCutNow, hc))
+        for (auto& ch : highCut) { ch[0].lowPass(currentRate, highCutNow, 0.541); ch[1].lowPass(currentRate, highCutNow, 1.307); }
+
+    width.setTargetValue(value("width") * 0.008f);
+    const bool roomOn = value("roomOn") > 0.5f;
+    const float roomAmount = value("roomMix") * 0.01f;
+    roomMix.setTargetValue(roomOn ? 1.6f * roomAmount * std::sqrt(roomAmount) : 0.0f);
+    reverb.set((int) value("roomType"), value("roomDecay"));
+    const bool roomActive = roomOn || roomMix.isSmoothing();
+    tunerMute.setTargetValue(tuning ? 0.0f : 1.0f);
+    outputGain.setTargetValue(juce::Decibels::decibelsToGain(value("output")));
+
+    float peakOut = 0;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float mix = cabMix.getNextValue();
+        double x[2];
+        for (int c = 0; c < 2; ++c)
+        {
+            x[c] = dry.getSample(c, i) + mix * (work.getSample(c, i) - dry.getSample(c, i));
+            x[c] = lowCut[c][1].process(lowCut[c][0].process(x[c]));
+            x[c] = highCut[c][1].process(highCut[c][0].process(x[c]));
+            x[c] = palm.process(c, x[c], palmCuts[(size_t) i]);
+        }
+        if (numOut == 2) widener.process(x[0], x[1], width.getNextValue());
+
+        if (roomActive)
+        {
+            double l = 0, r = 0;
+            const double wet = roomMix.getNextValue();
+            reverb.process(0.5 * (x[0] + x[1]), l, r);
+            x[0] += wet * (numOut == 2 ? l : 0.7 * (l + r));
+            x[1] += wet * r;
+        }
+
+        const float g = outputGain.getNextValue() * tunerMute.getNextValue();
+        for (int c = 0; c < numOut; ++c)
+        {
+            // Protects ears and speakers: untouched up to -2 dBFS, then rounds off below 0
+            double y = x[c] * g;
+            if (std::abs(y) > 0.8) y = std::copysign(0.8 + 0.2 * std::tanh((std::abs(y) - 0.8) / 0.2), y);
+            out[c][i] = (float) y;
+            peakOut = juce::jmax(peakOut, std::abs(out[c][i]));
+        }
+    }
+    if (peakOut > outputPeak.load()) outputPeak = peakOut;
+    palmReductionDb = *std::max_element(palmCuts.begin(), palmCuts.begin() + numSamples);
+}
+
+void VND_AMPSAudioProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+    const int numOut = juce::jmin(2, getMainBusNumOutputChannels());
+    if (oversampling[0] == nullptr || numOut == 0) return;
+
+    for (int start = 0; start < buffer.getNumSamples(); start += maxBlock)
+    {
+        float* channels[2] { buffer.getWritePointer(0, start),
+                             buffer.getNumChannels() > 1 ? buffer.getWritePointer(1, start) : nullptr };
+        processChunk(channels, numOut, juce::jmin(maxBlock, buffer.getNumSamples() - start));
+    }
+}
+
+//==============================================================================
+juce::StringArray VND_AMPSAudioProcessor::getPresetNames()
+{
+    juce::StringArray names;
+    for (const auto& p : getPresets()) names.add(p.name);
+    return names;
+}
+
+void VND_AMPSAudioProcessor::applyPreset(int index)
+{
+    if (! juce::isPositiveAndBelow(index, (int) getPresets().size())) return;
+    const auto& preset = getPresets()[(size_t) index];
+    currentPreset = index;
+
+    for (auto* p : getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p);
+        if (ranged == nullptr) continue;
+        const auto id = ranged->getParameterID();
+        // Level matching belongs to the player's guitar and interface, not to the preset
+        if (id == "inGain" || id == "inMode" || id == "output" || id == "pitch" || id == "quality") continue;
+
+        float v = ranged->getDefaultValue();
+        for (const auto& [name, plain] : preset.values)
+            if (id == name) v = ranged->convertTo0to1(plain);
+
+        if (std::abs(ranged->getValue() - v) < 1.0e-6f) continue;
+        ranged->beginChangeGesture();
+        ranged->setValueNotifyingHost(v);
+        ranged->endChangeGesture();
+    }
+}
+
+juce::String VND_AMPSAudioProcessor::loadUserIR(const juce::File& file)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader(formats.createReaderFor(file));
+    if (reader == nullptr || reader->lengthInSamples < 16 || reader->sampleRate <= 0)
+        return "This file could not be read as an impulse response.";
+    if (reader->lengthInSamples > (juce::int64) (reader->sampleRate * 10.0))
+        return "This file is longer than 10 seconds, so it is probably not a cabinet IR.";
+
+    const int length = (int) juce::jmin(reader->lengthInSamples, (juce::int64) (reader->sampleRate * 0.2));
+    juce::AudioBuffer<float> buffer(juce::jmax(1, (int) reader->numChannels), length);
+    reader->read(&buffer, 0, length, 0, true, true);
+    if (buffer.getMagnitude(0, 0, length) < 1.0e-5f)
+        return "This impulse response is silent.";
+
+    UserIR ir;
+    ir.name = file.getFileNameWithoutExtension();
+    ir.path = file.getFullPathName();
+    ir.rate = reader->sampleRate;
+    ir.samples.assign(buffer.getReadPointer(0), buffer.getReadPointer(0) + length);
+    const int fade = juce::jmin(length / 8, (int) (0.01 * ir.rate));
+    for (int i = 0; i < fade; ++i) ir.samples[(size_t) (length - 1 - i)] *= (float) i / (float) fade;
+    vnd::normaliseIR(ir.samples, ir.rate);
+
+    {
+        const juce::ScopedLock sl(irLock);
+        userIR = std::move(ir);
+        cabinetDirty = true;
+    }
+    for (const auto* id : { "cabSrc", "cabOn" })
+        if (auto* p = parameters.getParameter(id)) p->setValueNotifyingHost(1.0f);
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    return {};
+}
+
+void VND_AMPSAudioProcessor::stepUserIR(int direction)
+{
+    const auto current = getUserIRFile();
+    if (! current.getParentDirectory().isDirectory()) return;
+    auto files = current.getParentDirectory().findChildFiles(juce::File::findFiles, false, "*.wav;*.aif;*.aiff");
+    files.sort();
+    const int count = files.size(), at = files.indexOf(current);
+    for (int i = 1; i <= count; ++i)     // skip over anything that will not load
+        if (loadUserIR(files[(((at + direction * i) % count) + count) % count]).isEmpty()) return;
+}
+
+juce::String VND_AMPSAudioProcessor::getUserIRName() const
+{
+    const juce::ScopedLock sl(irLock);
+    return userIR.name;
+}
+
+juce::File VND_AMPSAudioProcessor::getUserIRFile() const
+{
+    const juce::ScopedLock sl(irLock);
+    return juce::File::isAbsolutePath(userIR.path) ? juce::File(userIR.path) : juce::File();
+}
+
+//==============================================================================
+void VND_AMPSAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+{
+    auto state = parameters.copyState();
+    state.setProperty("preset", currentPreset.load(), nullptr);
+    {
+        const juce::ScopedLock sl(irLock);
+        if (! userIR.samples.empty())
+        {
+            juce::ValueTree ir("USER_IR");
+            ir.setProperty("name", userIR.name, nullptr);
+            ir.setProperty("path", userIR.path, nullptr);
+            ir.setProperty("rate", userIR.rate, nullptr);
+            ir.setProperty("data", juce::MemoryBlock(userIR.samples.data(), userIR.samples.size() * sizeof(float)).toBase64Encoding(), nullptr);
+            state.appendChild(ir, nullptr);
+        }
+    }
+    if (auto xml = state.createXml()) copyXmlToBinary(*xml, destData);
+}
+
+void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
+{
+    const auto xml = getXmlFromBinary(data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName(parameters.state.getType())) return;
+
+    auto state = juce::ValueTree::fromXml(*xml);
+    currentPreset = state.getProperty("preset", -1);
+    const auto ir = state.getChildWithName("USER_IR");
+    UserIR loaded;
+    if (ir.isValid())
+    {
+        juce::MemoryBlock block;
+        const double rate = ir["rate"];
+        if (block.fromBase64Encoding(ir["data"].toString()) && rate > 0 && block.getSize() >= 16 * sizeof(float))
+        {
+            loaded.name = ir["name"].toString();
+            loaded.path = ir["path"].toString();
+            loaded.rate = rate;
+            loaded.samples.resize(block.getSize() / sizeof(float));
+            std::memcpy(loaded.samples.data(), block.getData(), loaded.samples.size() * sizeof(float));
+        }
+        state.removeChild(ir, nullptr);
+    }
+    {
+        const juce::ScopedLock sl(irLock);
+        userIR = std::move(loaded);
+        cabinetDirty = true;
+    }
+    parameters.replaceState(state);
 }
 
 juce::AudioProcessorEditor* VND_AMPSAudioProcessor::createEditor()
@@ -95,55 +623,7 @@ juce::AudioProcessorEditor* VND_AMPSAudioProcessor::createEditor()
     return new VND_AMPSAudioProcessorEditor(*this);
 }
 
-bool VND_AMPSAudioProcessor::hasEditor() const { return true; }
-
-const juce::String VND_AMPSAudioProcessor::getName() const
-{
-    return "VND AMPS";
-}
-
-bool VND_AMPSAudioProcessor::acceptsMidi() const { return false; }
-bool VND_AMPSAudioProcessor::producesMidi() const { return false; }
-bool VND_AMPSAudioProcessor::isMidiEffect() const { return false; }
-
-double VND_AMPSAudioProcessor::getTailLengthSeconds() const
-{
-    return 0.0;
-}
-
-int VND_AMPSAudioProcessor::getNumPrograms() { return 1; }
-int VND_AMPSAudioProcessor::getCurrentProgram() { return 0; }
-void VND_AMPSAudioProcessor::setCurrentProgram(int) {}
-
-const juce::String VND_AMPSAudioProcessor::getProgramName(int)
-{
-    return {};
-}
-
-void VND_AMPSAudioProcessor::changeProgramName(int, const juce::String&)
-{
-}
-
-void VND_AMPSAudioProcessor::getStateInformation(
-    juce::MemoryBlock& destData)
-{
-    auto state = parameters.copyState();
-    std::unique_ptr<juce::XmlElement> xml(state.createXml());
-    copyXmlToBinary(*xml, destData);
-}
-
-void VND_AMPSAudioProcessor::setStateInformation(
-    const void* data, int sizeInBytes)
-{
-    std::unique_ptr<juce::XmlElement> xml(
-        getXmlFromBinary(data, sizeInBytes));
-
-    if (xml != nullptr && xml->hasTagName(parameters.state.getType()))
-        parameters.replaceState(juce::ValueTree::fromXml(*xml));
-}
-
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new VND_AMPSAudioProcessor();
 }
-

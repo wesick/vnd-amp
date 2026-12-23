@@ -1,45 +1,117 @@
-
 #pragma once
 
 #include <JuceHeader.h>
+#include "dsp/AmpModel.h"
+#include "dsp/Cabinet.h"
+#include "dsp/Dynamics.h"
+#include "dsp/Pitch.h"
+#include "dsp/Reverb.h"
 
-class VND_AMPSAudioProcessor : public juce::AudioProcessor
+class VND_AMPSAudioProcessor : public juce::AudioProcessor,
+                               private juce::Timer
 {
 public:
     VND_AMPSAudioProcessor();
-    ~VND_AMPSAudioProcessor() override = default;
+    ~VND_AMPSAudioProcessor() override;
 
     void prepareToPlay(double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override;
+    void releaseResources() override {}
     bool isBusesLayoutSupported(const BusesLayout& layouts) const override;
-
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
-    bool hasEditor() const override;
+    bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override;
-    bool acceptsMidi() const override;
-    bool producesMidi() const override;
-    bool isMidiEffect() const override;
-    double getTailLengthSeconds() const override;
+    const juce::String getName() const override { return "VND AMPS"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 4.0; }
 
-    int getNumPrograms() override;
-    int getCurrentProgram() override;
-    void setCurrentProgram(int) override;
-    const juce::String getProgramName(int) override;
-    void changeProgramName(int, const juce::String&) override;
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int, const juce::String&) override {}
 
     void getStateInformation(juce::MemoryBlock&) override;
     void setStateInformation(const void*, int) override;
 
+    // Presets and impulse responses, called from the editor
+    static juce::StringArray getPresetNames();
+    void applyPreset(int index);
+
+    /** Loads a WAV/AIFF impulse response and switches the cabinet to it.
+        Returns an empty string, or a message for the user. */
+    juce::String loadUserIR(const juce::File&);
+    /** Next/previous IR in the folder of the current one. */
+    void stepUserIR(int direction);
+    juce::String getUserIRName() const;
+    juce::File getUserIRFile() const;
+
+    /** Rebuilds the cabinet if its settings changed (timer, or directly in tests). */
+    void updateCabinet();
+    /** Tells the host when quality or pitch changed the delay (timer, or directly in tests). */
+    void updateLatency();
+
     juce::AudioProcessorValueTreeState parameters;
+
+    std::atomic<float> inputPeak { 0 }, outputPeak { 0 }, palmReductionDb { 0 };
+    std::atomic<bool> gateOpen { false };
+
+    /** While on, the output is silent. Not part of the session, so nobody opens a muted project. */
+    std::atomic<bool> tunerOn { false };
+    vnd::Tuner tuner;
+    std::atomic<int> currentPreset { -1 };
+
+    /** Loudest input to the output stage since the last call, for calibration. */
+    double takePeakDrive() { return std::exchange(amps[0].circuit.peakDrive, 0.0); }
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameters();
+    void timerCallback() override { updateCabinet(); updateLatency(); }
+    float value(const char* id) const { return parameters.getRawParameterValue(id)->load(); }
+    vnd::AmpSettings readAmpSettings() const;
+    void processChunk(float* const* out, int numOut, int numSamples);
+    void processAmp(int numAmpChannels, int numSamples);
 
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmoother;
-    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> masterSmoother;
+    double currentRate = 48000;
+    int maxBlock = 512;
+
+    vnd::NoiseGate gate;
+    vnd::PalmControl palm;
+    vnd::Widener widener;
+    vnd::AmpChannel amps[2];
+    vnd::AmpSettings ampNow;
+    vnd::Compressor compressor;
+    vnd::RoomReverb reverb;
+    int modelNow = -1, distTypeNow = 0, valveNow = 0;
+    double modelFade = 1.0;
+    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling[2];   // x4, x8
+    int qualityNow = 1;
+    vnd::PitchShifter pitch;
+    double oversampledRate(int quality) const { return currentRate * (double) oversampling[quality]->getOversamplingFactor(); }
+
+    juce::dsp::Convolution cabinet;
+    juce::AudioBuffer<float> work;
+    std::vector<float> gateGains, palmCuts;
+    vnd::Biquad lowCut[2][2], highCut[2][2];
+    double lowCutNow = 0, highCutNow = 0;
+    juce::SmoothedValue<float> inputGain, outputGain, width, cabMix, compMix, roomMix, tunerMute;
+    juce::AudioBuffer<float> dry;
+
+    // User IR. It is stored inside the session, so projects open on another computer.
+    struct UserIR
+    {
+        juce::String name, path;
+        double rate = 0;
+        std::vector<float> samples;
+    };
+    UserIR userIR;
+    juce::CriticalSection irLock;
+    std::atomic<bool> cabinetDirty { true };
+    vnd::CabSettings loadedCab;
+    int loadedSource = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VND_AMPSAudioProcessor)
 };

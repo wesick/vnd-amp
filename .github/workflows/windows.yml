@@ -1,0 +1,27 @@
+name: Windows build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build
+      - name: Build
+        run: cmake --build build --config Release --parallel
+      - name: Sound checks
+        run: build/VND_TESTS_artefacts/Release/VND_TESTS.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VND-AMPS-Windows
+          path: |
+            build/VND_AMPS_artefacts/Release/VST3
+            build/VND_AMPS_artefacts/Release/Standalone
+          if-no-files-found: error

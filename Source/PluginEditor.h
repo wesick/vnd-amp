@@ -1,33 +1,90 @@
-
 #pragma once
 
-#include <JuceHeader.h>
 #include "PluginProcessor.h"
+#include "gui/AmpList.h"
+#include "gui/Controls.h"
+#include "gui/Screens.h"
+
+/** Everything is laid out once at 1540 x 780 and scaled with the window. */
+class MainPanel : public juce::Component,
+                  public juce::FileDragAndDropTarget
+{
+public:
+    static constexpr int barHeight = 54, toolHeight = 109, listWidth = 210, bassWidth = 130,
+                         designWidth = listWidth + stage::width + bassWidth, designHeight = barHeight + stage::height + toolHeight;
+
+    explicit MainPanel(VND_AMPSAudioProcessor&);
+    ~MainPanel() override;
+
+    void paint(juce::Graphics&) override;
+    bool isInterestedInFileDrag(const juce::StringArray&) override;
+    void filesDropped(const juce::StringArray&, int, int) override;
+
+    /** Turns the amp to stage::front, stage::back or stage::pedals. */
+    void turnTo(int view);
+    void showTuner(bool);
+    /** One picture of the animation; the time is in seconds. */
+    void animate(double now);
+
+private:
+    struct Page : juce::Component { Page() { setInterceptsMouseClicks(false, true); } };
+
+    PhotoKnob& addKnob(juce::Component& parent, const char* id, double x, double y, double z, double r);
+    PhotoKnob& addToolKnob(const char* id, const juce::String& name, int x);
+    juce::ComboBox& addCombo(juce::Component& parent, const char* id, juce::Rectangle<int> bounds, bool onPicture);
+    void choose(const char* id, float plainValue);
+    void updateMeters();
+    void stepPreset(int by);
+    void chooseAmp(int newModel);
+
+    VND_AMPSAudioProcessor& processor;
+    Look look;
+    stage::Stage picture;
+    Page pages[stage::numViews];
+    CabScreen cabScreen;
+    TunerScreen tunerScreen;
+    AmpList ampList;
+    BassPanel bassPanel;
+    ValueTag tag;
+
+    juce::OwnedArray<PhotoKnob> knobs;
+    juce::OwnedArray<PhotoSwitch> switches;
+    juce::OwnedArray<juce::ComboBox> combos;
+    juce::OwnedArray<APVTS::ComboBoxAttachment> comboLinks;
+    juce::OwnedArray<juce::TextButton> viewTabs, qualityKeys, valveKeys;
+    PhotoKnob *tight = nullptr, *blend = nullptr, *micPos = nullptr, *micDist = nullptr;
+    juce::Image toolKnob;
+
+    juce::ComboBox presets;
+    std::vector<int> presetOrder;
+    juce::TextButton previousPreset { "<" }, nextPreset { ">" };
+    TurnButton turnLeft { false }, turnRight { true };
+    PedalsButton pedalsKey;
+    juce::ToggleButton gateOn { "NOISE GATE" }, palmOn { "PALM MUTE" }, valveOn { "VALVE POWER" };
+    APVTS::ButtonAttachment gateLink, palmLink, valveLink;
+    juce::TextButton pitchDown { "-" }, pitchUp { "+" }, tunerKey { "TUNE" };
+    struct ToolLabel { juce::String text; juce::Rectangle<int> area; };
+    std::vector<ToolLabel> toolLabels, toolTitles;
+    std::vector<int> dividers;
+
+    int model = -1, pitchShown = 99, presetShown = -2, frameCount = 0;
+    int view = stage::front, from = stage::front, direction = 1, queued = -1;
+    double travel = 1, lastTime = -1;
+    float inLevel = 0, outLevel = 0, reduction = 0, glow = 0;
+    bool gateLight = false;
+
+    juce::VBlankAttachment screenRefresh;
+};
 
 class VND_AMPSAudioProcessorEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit VND_AMPSAudioProcessorEditor(VND_AMPSAudioProcessor&);
-    ~VND_AMPSAudioProcessorEditor() override = default;
-
-    void paint(juce::Graphics&) override;
     void resized() override;
+    void paint(juce::Graphics& g) override { g.fillAll(colours::ground); }
+
+    MainPanel panel;
 
 private:
-    VND_AMPSAudioProcessor& audioProcessor;
-
-    juce::Slider gainSlider;
-    juce::Slider masterSlider;
-
-    juce::Label gainLabel;
-    juce::Label masterLabel;
-
-    using SliderAttachment =
-        juce::AudioProcessorValueTreeState::SliderAttachment;
-
-    std::unique_ptr<SliderAttachment> gainAttachment;
-    std::unique_ptr<SliderAttachment> masterAttachment;
-
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(
-        VND_AMPSAudioProcessorEditor)
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(VND_AMPSAudioProcessorEditor)
 };
