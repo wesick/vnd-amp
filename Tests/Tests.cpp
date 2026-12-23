@@ -921,18 +921,24 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    VND_AMPSAudioProcessor p;
+    // Every group starts with a fresh plugin, so none can leave its settings to the next
+    std::unique_ptr<VND_AMPSAudioProcessor> plugin(new VND_AMPSAudioProcessor());
     // One group per process, so they can run side by side: tests 0..14, demos <folder>, gui <folder>
     const juce::String what = argc > 1 ? argv[1] : "all";
     const std::vector<std::function<void()>> tests
     {
-        [] { testToneStack(); }, [&] { testModels(p); }, [&] { testAliasing(p); }, [&] { testGate(p); }, [&] { testPalm(p); },
-        [&] { testWidth(p); }, [&] { testStateAndIR(p); }, [&] { testClicksAndSpeed(p); }, [&] { testExtremes(p); },
-        [&] { testVoicing(p); }, [&] { testKnobs(p); }, [&] { testPedalsAndRoom(p); }, [&] { testPitchAndTuner(p); }, [&] { testValves(p); }, [&] { testMetal(p); },
+        [] { testToneStack(); }, [&] { testModels(*plugin); }, [&] { testAliasing(*plugin); }, [&] { testGate(*plugin); }, [&] { testPalm(*plugin); },
+        [&] { testWidth(*plugin); }, [&] { testStateAndIR(*plugin); }, [&] { testClicksAndSpeed(*plugin); }, [&] { testExtremes(*plugin); },
+        [&] { testVoicing(*plugin); }, [&] { testKnobs(*plugin); }, [&] { testPedalsAndRoom(*plugin); }, [&] { testPitchAndTuner(*plugin); }, [&] { testValves(*plugin); }, [&] { testMetal(*plugin); },
     };
     for (size_t i = 0; i < tests.size(); ++i)
-        if (what == "all" || what == juce::String((int) i)) tests[i]();
+        if (what == "all" || what == juce::String((int) i))
+        {
+            plugin.reset(new VND_AMPSAudioProcessor());
+            tests[i]();
+        }
 
+    auto& p = *plugin;
     if (what == "demos" && argc > 2)
     {
         const auto folder = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);

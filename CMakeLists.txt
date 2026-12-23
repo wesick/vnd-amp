@@ -7,6 +7,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
     # The plugin runs on a PC without the Visual C++ runtime installed
+    add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/MP>)      # hundreds of picture files, all cores
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
