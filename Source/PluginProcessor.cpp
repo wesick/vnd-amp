@@ -4,6 +4,7 @@
 namespace
 {
 constexpr int chunkSize = 32;   // how often knob movements reach the filters
+constexpr int knobVersion = 2;  // 2: GAIN travels as in vnd::gainTravel. Sessions without a number are older
 
 struct Preset
 {
@@ -17,29 +18,29 @@ const std::vector<Preset>& getPresets()
     static const std::vector<Preset> presets
     {
         { "Default", {} },
-        { "Rhythm - Poison Tight (drive > 51)", { { "model", us51 }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5.5f }, { "odLevel", 7.5f }, { "gain", 4.5f }, { "bass", 5 }, { "mid", 5 }, { "treble", 5.5f }, { "cabType", 6 }, { "micType", 4 }, { "tight", 70 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
-        { "Rhythm - Prog Clarity", { { "model", prog }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 6.5f }, { "gain", 4 }, { "bass", 5 }, { "mid", 5.5f }, { "treble", 5.5f }, { "cabType", 2 }, { "micType", 5 }, { "tight", 100 }, { "gateThr", -58 }, { "gateRel", 40 }, { "palmAmt", 60 } } },
-        { "Rhythm - Hardcore Chug (metal > Rect)", { { "model", rectified }, { "distOn", 1 }, { "distType", 0 }, { "distDrive", 3.5f }, { "distMid", 6.5f }, { "distLevel", 4 }, { "gain", 3 }, { "bass", 5.5f }, { "mid", 6 }, { "treble", 5 }, { "cabType", 6 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -56 }, { "gateRel", 35 }, { "palmAmt", 65 } } },
-        { "Rhythm - Rectified Wall", { { "model", rectified }, { "odOn", 1 }, { "odDrive", 1 }, { "odLevel", 7 }, { "gain", 5 }, { "bass", 4.5f }, { "mid", 5.5f }, { "treble", 5.5f }, { "cabType", 6 }, { "micType", 0 }, { "tight", 80 }, { "palmAmt", 60 } } },
-        { "Rhythm - Brit Rock", { { "model", brit }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 6.5f }, { "treble", 5.5f }, { "cabType", 1 }, { "micType", 4 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
-        { "Lead - Singing Solo", { { "model", solo }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 4.5f }, { "odLevel", 6.5f }, { "gain", 6 }, { "bass", 5 }, { "mid", 6.5f }, { "treble", 5 }, { "cabType", 0 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 32 }, { "roomDecay", 5 }, { "gateRel", 160 }, { "palmAmt", 30 } } },
-        { "Lead - Prog Fluid", { { "model", prog }, { "compOn", 1 }, { "compAmt", 45 }, { "odOn", 1 }, { "odDrive", 2.5f }, { "odLevel", 6.5f }, { "gain", 6 }, { "mid", 7 }, { "treble", 4.5f }, { "cabType", 0 }, { "micType", 5 }, { "width", 45 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 30 } } },
-        { "Clean - Glass Hall", { { "model", clean }, { "compOn", 1 }, { "compAmt", 45 }, { "gain", 4 }, { "treble", 5.5f }, { "cabType", 3 }, { "micType", 3 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 40 }, { "tight", 40 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 35 } } },
+        { "Rhythm - Poison Tight (drive > 51)", { { "model", us51 }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5.5f }, { "odLevel", 7.5f }, { "gain", 5 }, { "bass", 5 }, { "mid", 5 }, { "treble", 5.8f }, { "cabType", 6 }, { "micType", 4 }, { "tight", 70 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
+        { "Rhythm - Prog Clarity", { { "model", prog }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 6.5f }, { "gain", 4 }, { "bass", 5 }, { "mid", 5.8f }, { "treble", 5.8f }, { "cabType", 2 }, { "micType", 5 }, { "tight", 100 }, { "gateThr", -58 }, { "gateRel", 40 }, { "palmAmt", 60 } } },
+        { "Rhythm - Hardcore Chug (metal > Rect)", { { "model", rectified }, { "distOn", 1 }, { "distType", 0 }, { "distDrive", 3.5f }, { "distMid", 6.5f }, { "distLevel", 4 }, { "gain", 3.8f }, { "bass", 5.8f }, { "mid", 6.6f }, { "treble", 5 }, { "cabType", 6 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -56 }, { "gateRel", 35 }, { "palmAmt", 65 } } },
+        { "Rhythm - Rectified Wall", { { "model", rectified }, { "odOn", 1 }, { "odDrive", 1 }, { "odLevel", 7 }, { "gain", 5.7f }, { "bass", 4.2f }, { "mid", 5.8f }, { "treble", 5.8f }, { "cabType", 6 }, { "micType", 0 }, { "tight", 80 }, { "palmAmt", 60 } } },
+        { "Rhythm - Brit Rock", { { "model", brit }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 5.8f }, { "cabType", 1 }, { "micType", 4 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
+        { "Lead - Singing Solo", { { "model", solo }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 4.5f }, { "odLevel", 6.5f }, { "gain", 6.6f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 5 }, { "cabType", 0 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 32 }, { "roomDecay", 5 }, { "gateRel", 160 }, { "palmAmt", 30 } } },
+        { "Lead - Prog Fluid", { { "model", prog }, { "compOn", 1 }, { "compAmt", 45 }, { "odOn", 1 }, { "odDrive", 2.5f }, { "odLevel", 6.5f }, { "gain", 6 }, { "mid", 8.2f }, { "treble", 4.2f }, { "cabType", 0 }, { "micType", 5 }, { "width", 45 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 30 } } },
+        { "Clean - Glass Hall", { { "model", clean }, { "compOn", 1 }, { "compAmt", 45 }, { "gain", 4 }, { "treble", 5.8f }, { "cabType", 3 }, { "micType", 3 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 40 }, { "tight", 40 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 35 } } },
         { "Bass - Grind Mix", { { "model", bassGrind }, { "gain", 5.5f }, { "blend", 60 }, { "bass", 5.5f }, { "mid", 5 }, { "treble", 5.5f }, { "cabType", 4 }, { "micType", 1 }, { "tight", 20 }, { "loCut", 30 }, { "hiCut", 8000 }, { "palmOn", 0 }, { "gateThr", -66 } } },
         { "Bass - Clean Punch", { { "model", bassGrind }, { "compOn", 1 }, { "compAmt", 50 }, { "gain", 2.5f }, { "blend", 20 }, { "bass", 6 }, { "mid", 5.5f }, { "treble", 5 }, { "cabType", 5 }, { "micType", 3 }, { "tight", 20 }, { "loCut", 28 }, { "hiCut", 12000 }, { "palmOn", 0 }, { "gateOn", 0 } } },
 
         { "VND Style - US 51", { { "model", us51 }, { "cabType", 0 } } },
 
-        { "Clean - Crystal", { { "model", vClean }, { "gain", 4 }, { "bass", 4.5f }, { "mid", 5.5f }, { "treble", 5 }, { "presence", 4.5f }, { "cabType", 25 }, { "micType", 3 }, { "tight", 30 }, { "compOn", 1 }, { "compAmt", 30 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 25 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 22 }, { "roomDecay", 4 } } },
-        { "Clean - Edge Of Breakup", { { "model", vClean }, { "gain", 7 }, { "bass", 4 }, { "mid", 6.5f }, { "treble", 5 }, { "master", 5.5f }, { "cabType", 27 }, { "micType", 5 }, { "tight", 40 }, { "gateOn", 0 }, { "palmOn", 0 }, { "roomOn", 1 }, { "roomType", 0 }, { "roomMix", 18 } } },
-        { "Vrunch - Vintage Crunch", { { "model", vrunch }, { "gain", 5.5f }, { "bass", 5.5f }, { "mid", 6 }, { "treble", 5 }, { "master", 5 }, { "cabType", 10 }, { "micType", 5 }, { "tight", 50 }, { "gateThr", -70 }, { "palmAmt", 25 } } },
-        { "Vrunch - Doom Stack", { { "model", vrunch }, { "gain", 8 }, { "bass", 6.5f }, { "mid", 6 }, { "treble", 4.5f }, { "master", 6 }, { "depth", 6 }, { "cabType", 24 }, { "micType", 4 }, { "tight", 40 }, { "gateThr", -66 }, { "palmAmt", 35 } } },
-        { "Varshal - Rock Rhythm", { { "model", varshal }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 6 }, { "treble", 5 }, { "cabType", 8 }, { "micType", 4 }, { "tight", 60 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
-        { "Varshal - Hot Lead", { { "model", varshal }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 7 }, { "mid", 6.5f }, { "cabType", 30 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 28 }, { "gateRel", 160 }, { "palmAmt", 25 } } },
-        { "Veavy - Metal Rhythm", { { "model", veavy }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 4.5f }, { "bass", 5 }, { "mid", 5 }, { "treble", 4.5f }, { "presence", 4.5f }, { "depth", 5.5f }, { "cabType", 14 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -58 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
-        { "Vesa - Modern Wall", { { "model", vesa }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odLevel", 7 }, { "gain", 5 }, { "bass", 4.5f }, { "mid", 5 }, { "treble", 5.5f }, { "cabType", 12 }, { "micType", 4 }, { "tight", 80 }, { "gateThr", -58 }, { "gateRel", 50 }, { "palmAmt", 60 } } },
-        { "Voldano - Big Rhythm", { { "model", voldano }, { "gain", 5 }, { "bass", 5 }, { "mid", 5.5f }, { "treble", 4.5f }, { "presence", 4 }, { "cabType", 18 }, { "micType", 4 }, { "tight", 75 }, { "gateThr", -62 }, { "gateRel", 60 }, { "palmAmt", 50 } } },
-        { "Voldano - Super Lead", { { "model", voldano }, { "gain", 7 }, { "bass", 5 }, { "mid", 6.5f }, { "treble", 4.5f }, { "cabType", 16 }, { "micType", 5 }, { "width", 35 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 25 } } },
+        { "Clean - Crystal", { { "model", vClean }, { "gain", 4 }, { "bass", 4.2f }, { "mid", 5.8f }, { "treble", 5 }, { "presence", 4.2f }, { "cabType", 25 }, { "micType", 3 }, { "tight", 30 }, { "compOn", 1 }, { "compAmt", 30 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 25 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 22 }, { "roomDecay", 4 } } },
+        { "Clean - Edge Of Breakup", { { "model", vClean }, { "gain", 7 }, { "bass", 3.4f }, { "mid", 7.4f }, { "treble", 5 }, { "master", 5.5f }, { "cabType", 27 }, { "micType", 5 }, { "tight", 40 }, { "gateOn", 0 }, { "palmOn", 0 }, { "roomOn", 1 }, { "roomType", 0 }, { "roomMix", 18 } } },
+        { "Vrunch - Vintage Crunch", { { "model", vrunch }, { "gain", 6.2f }, { "bass", 5.8f }, { "mid", 6.6f }, { "treble", 5 }, { "master", 5 }, { "cabType", 10 }, { "micType", 5 }, { "tight", 50 }, { "gateThr", -70 }, { "palmAmt", 25 } } },
+        { "Vrunch - Doom Stack", { { "model", vrunch }, { "gain", 8.4f }, { "bass", 7.4f }, { "mid", 6.6f }, { "treble", 4.2f }, { "master", 6 }, { "depth", 6.6f }, { "cabType", 24 }, { "micType", 4 }, { "tight", 40 }, { "gateThr", -66 }, { "palmAmt", 35 } } },
+        { "Varshal - Rock Rhythm", { { "model", varshal }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 6.6f }, { "treble", 5 }, { "cabType", 8 }, { "micType", 4 }, { "tight", 60 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
+        { "Varshal - Hot Lead", { { "model", varshal }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 7 }, { "mid", 7.4f }, { "cabType", 30 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 28 }, { "gateRel", 160 }, { "palmAmt", 25 } } },
+        { "Veavy - Metal Rhythm", { { "model", veavy }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 5.5f }, { "bass", 5 }, { "mid", 5 }, { "treble", 4.2f }, { "presence", 4.2f }, { "depth", 5.8f }, { "cabType", 14 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -58 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
+        { "Vesa - Modern Wall", { { "model", vesa }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odLevel", 7 }, { "gain", 5.5f }, { "bass", 4.2f }, { "mid", 5 }, { "treble", 5.8f }, { "cabType", 12 }, { "micType", 4 }, { "tight", 80 }, { "gateThr", -58 }, { "gateRel", 50 }, { "palmAmt", 60 } } },
+        { "Voldano - Big Rhythm", { { "model", voldano }, { "gain", 6.3f }, { "bass", 5 }, { "mid", 5.8f }, { "treble", 4.2f }, { "presence", 3.4f }, { "cabType", 18 }, { "micType", 4 }, { "tight", 75 }, { "gateThr", -62 }, { "gateRel", 60 }, { "palmAmt", 50 } } },
+        { "Voldano - Super Lead", { { "model", voldano }, { "gain", 7.9f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 4.2f }, { "cabType", 16 }, { "micType", 5 }, { "width", 35 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 25 } } },
     };
     return presets;
 }
@@ -572,6 +573,7 @@ void VND_AMPSAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
     state.setProperty("preset", currentPreset.load(), nullptr);
+    state.setProperty("knobs", knobVersion, nullptr);
     {
         const juce::ScopedLock sl(irLock);
         if (! userIR.samples.empty())
@@ -594,6 +596,14 @@ void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInByt
 
     auto state = juce::ValueTree::fromXml(*xml);
     currentPreset = state.getProperty("preset", -1);
+    if ((int) state.getProperty("knobs", 1) < 2)
+    {
+        // The knob goes to where the amp distorts as much as it did
+        auto gain = state.getChildWithProperty("id", "gain");
+        const auto model = state.getChildWithProperty("id", "model");
+        if (gain.isValid() && model.isValid())
+            gain.setProperty("value", vnd::knobFromGain((int) model["value"], (double) gain["value"]), nullptr);
+    }
     const auto ir = state.getChildWithName("USER_IR");
     UserIR loaded;
     if (ir.isValid())

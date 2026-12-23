@@ -153,8 +153,8 @@ public:
         openHigh.highShelf(fs, 1500, -1.6 * presence);
         openLow.lowShelf(fs, 120, -1.6 * depth);
         // What the loop cannot reach on its own, so that both knobs work on every amp
-        air.highShelf(fs, 2600, (presence - 5) * (1.35 - 0.04 * s.feedbackDb));
-        lowEnd.lowShelf(fs, 85, (depth - 5) * (1.35 - 0.04 * s.feedbackDb));
+        air.highShelf(fs, 2600, (presence - 5) * (0.70 - 0.03 * s.feedbackDb));
+        lowEnd.lowShelf(fs, 85, (depth - 5) * (0.95 - 0.04 * s.feedbackDb));
         transformerLow.setCutoff(fs, 28); transformerHigh.setCutoff(fs, 15000);
     }
 
@@ -407,9 +407,9 @@ public:
         const double taper = (std::pow(10.0, 1.2 * bass / 10.0) - 1.0) / (std::pow(10.0, 1.2) - 1.0);
         stack.set(fs, c.stack, 0.02 + 0.096 * treble, 0.02 + 0.096 * mid, 0.001 + 0.999 * taper);
         // The passive network alone moves little: these widen the reach of each knob, neutral at 5
-        eqLow.lowShelf(fs, 130, (bass - 5) * 1.2);
-        eqMid.peak(fs, 650, 0.45, (mid - 5) * 1.3 + c.midDb);
-        eqHigh.highShelf(fs, 2200, (treble - 5) * 1.0 + c.edgeDb);
+        eqLow.lowShelf(fs, 130, (bass - 5) * 0.6);
+        eqMid.peak(fs, 650, 0.45, (mid - 5) * 0.7 + c.midDb);
+        eqHigh.highShelf(fs, 2200, (treble - 5) * 0.5 + c.edgeDb);
         booster.highShelf(fs, 700, c.boostDb);
 
         power.set(fs, c.power, valve, presence, depth);

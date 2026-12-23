@@ -23,6 +23,42 @@ inline int matchingCab(int model)
     return cabs[std::clamp(model, 0, (int) numModels - 1)];
 }
 
+/** How the GAIN knob travels, per amp. The hot ones had all their distortion in the first third
+    of the turn when the guitar comes in loud: a higher number spreads it out. Both ends stay put. */
+inline double gainTravel(int model)
+{
+    static const double travel[numModels] { 1, 1, 1.25, 1, 1, 1.15, 1.25, 1, 1.25, 1, 1.35, 1.15, 1.5 };
+    return travel[std::clamp(model, 0, (int) numModels - 1)];
+}
+
+/** Knob position to the position the circuit sees, and back (for sessions saved before 0.7). */
+inline double gainFromKnob(int model, double knob) { return 10.0 * std::pow(std::clamp(knob, 0.0, 10.0) / 10.0, gainTravel(model)); }
+inline double knobFromGain(int model, double gain) { return 10.0 * std::pow(std::clamp(gain, 0.0, 10.0) / 10.0, 1.0 / gainTravel(model)); }
+
+/** What keeps the high gain amps out of the mud: fewer lows going into the distortion,
+    where they would smear every other note, and part of them back afterwards, clean and firm. */
+struct Firmness { double inHz, inDb, mudHz, mudDb, outHz, outDb, levelDb; };
+
+inline const Firmness& getFirmness(int model)
+{
+    static const Firmness none { 160, 0, 240, 0, 90, 0, 0 };
+    static const Firmness all[numModels]
+    {
+        none, none,
+        { 170, -5.0, 230, -2.0, 90, 0.5, 2.4 },      // Solo
+        { 170, -3.0, 230, -1.5, 90, 0.0, 0.3 },      // Prog, tight already
+        none,
+        { 180, -6.0, 230, -2.0, 90, 0.5, 1.4 },      // US 51
+        { 190, -12.0, 230, -4.0, 90, 0.0, 2.8 },      // Rectified
+        none, none,
+        none,                                   // Varshal, a rock amp: meant to be round
+        { 190, -4.5, 230, -2.0, 90, 0.5, 1.2 },      // Veavy
+        { 190, -6.5, 230, -2.5, 90, 0.5, 1.8 },      // Vesa
+        { 180, -2.0, 230, -1.0, 90, 0.5, 1.0 },      // Voldano
+    };
+    return all[std::clamp(model, 0, (int) numModels - 1)];
+}
+
 struct AmpSettings
 {
     double gain = 5, tight = 80, bass = 5, mid = 5, treble = 5, presence = 5, depth = 5, master = 4, blend = 70;
@@ -125,7 +161,7 @@ public:
     {
         overdrive.reset(); distortion.reset(); power.reset(); stack.reset(); circuit.reset(); otherVoice.reset();
         for (auto& t : tubes) t.reset();
-        for (auto* f : { &tight, &focus, &voice, &body, &eqLow, &eqMid, &eqHigh, &xLow1, &xLow2, &xHigh1, &xHigh2 }) f->reset();
+        for (auto* f : { &tight, &firm, &mud, &lowsBack, &focus, &voice, &body, &eqLow, &eqMid, &eqHigh, &xLow1, &xLow2, &xHigh1, &xHigh2 }) f->reset();
         for (int i = 0; i < 3; ++i) { bassHp[i].reset(); bassLp[i].reset(); }
         potBright.reset();
         compEnv = 0;
@@ -142,9 +178,16 @@ public:
         distortion.set(fs, distType, s.distDrive, s.distTone, s.distMid, s.distLevel);
 
         tight.highPass(fs, s.tight, 0.6);
+        const auto& f = getFirmness(model);
+        const double need = 1.0 - 0.85 * std::max(s.odOn, s.distOn);     // a pedal in front already thins the lows
+        firm.lowShelf(fs, f.inHz, need * f.inDb);
+        mud.peak(fs, f.mudHz, 0.8, need * f.mudDb);
+        lowsBack.lowShelf(fs, f.outHz, need * f.outDb);
+        level = dbToGain(need * f.levelDb);
+        const double gainNow = gainFromKnob(model, s.gain);
         if (model >= firstCircuit)
         {
-            circuit.set(fs, model - firstCircuit, newValve, s.gain, s.bass, s.mid, s.treble, s.presence, s.depth, s.master);
+            circuit.set(fs, model - firstCircuit, newValve, gainNow, s.bass, s.mid, s.treble, s.presence, s.depth, s.master);
             return;
         }
         // The VND style amps keep their own output stage; another valve or none replaces only its curve
@@ -162,7 +205,7 @@ public:
         if (model == bassGrind) { updateBass(s, m); return; }
 
         // Slow at the top of the travel and wide at the bottom, like an audio taper pot
-        const double g = s.gain / 10.0;
+        const double g = gainNow / 10.0;
         pot = dbToGain(m.gainMaxDb - (m.gainMaxDb - m.gainMinDb) * std::pow(1.0 - g, 1.45));
         potBright.setCutoff(fs, 1500);
         brightAmount = 0.8 * (1.0 - g);        // the bright cap matters most when the gain is low
@@ -177,9 +220,9 @@ public:
         stackMakeup = dbToGain(m.stackMakeupDb) / 110.0;     // back from plate volts
 
         // The passive network alone moves little: these widen the reach of each knob, broad and gentle
-        eqLow.lowShelf(fs, 130, (s.bass - 5) * 1.3);
-        eqMid.peak(fs, 650, 0.45, (s.mid - 5) * 1.4);
-        eqHigh.highShelf(fs, 2200, (s.treble - 5) * 1.1);
+        eqLow.lowShelf(fs, 130, (s.bass - 5) * 0.65);
+        eqMid.peak(fs, 650, 0.45, (s.mid - 5) * 0.75);
+        eqHigh.highShelf(fs, 2200, (s.treble - 5) * 0.55);
     }
 
     inline double process(double x)
@@ -187,8 +230,8 @@ public:
         x *= inputVolts;
         if (odMix > 0.0)   x += odMix * (overdrive.process(x) - x);
         if (distMix > 0.0) x += distMix * (distortion.process(x) - x);
-        if (model >= firstCircuit) return circuit.process(tight.process(x));
-        return model == bassGrind ? processBass(x / inputVolts) : processGuitar(x);
+        if (model >= firstCircuit) return finish(circuit.process(firm.process(tight.process(x))));
+        return model == bassGrind ? processBass(x / inputVolts) : finish(processGuitar(x));
     }
 
     static constexpr double inputVolts = 3.0;     // what full scale means at the input jack
@@ -196,6 +239,8 @@ public:
     CircuitAmp circuit;
 
 private:
+    inline double finish(double x) { return lowsBack.process(mud.process(x)) * level; }
+
     inline double output(double x)
     {
         if (valve == valveStock) return power.process(x);
@@ -207,7 +252,7 @@ private:
 
     inline double processGuitar(double x)
     {
-        x = focus.process(tight.process(x));
+        x = focus.process(firm.process(tight.process(x)));
         const int n = getModelSpec(model).numStages;
         for (int i = 0; i < n; ++i)
         {
@@ -271,9 +316,9 @@ private:
     TubeStage tubes[5];
     ToneStack stack;
     PowerAmp power;
-    Biquad tight, focus, voice, body, eqLow, eqMid, eqHigh, xLow1, xLow2, xHigh1, xHigh2;
+    Biquad tight, firm, mud, lowsBack, focus, voice, body, eqLow, eqMid, eqHigh, xLow1, xLow2, xHigh1, xHigh2;
     OnePole potBright, bassHp[3], bassLp[3];
-    double odMix = 0, distMix = 0, pot = 1, brightAmount = 0, loss[5] {}, stackMakeup = 1, trim = 1;
+    double odMix = 0, distMix = 0, pot = 1, brightAmount = 0, loss[5] {}, stackMakeup = 1, trim = 1, level = 1;
     double bassGain[3] {}, bassBias[3] {}, blend = 0.7, compEnv = 0, compAttack = 0, compRelease = 0;
 };
 }

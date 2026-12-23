@@ -1,5 +1,5 @@
 // Offline checks of the whole plugin.
-// Usage: VND_TESTS [all | 0..14 | demos <folder for WAV files> | gui <folder for screenshots>]
+// Usage: VND_TESTS [all | 0..15 | demos <folder for WAV files> | gui <folder for screenshots>]
 #include <JuceHeader.h>
 #include <complex>
 #include "../Source/PluginEditor.h"
@@ -764,6 +764,53 @@ static void testMetal(VND_AMPSAudioProcessor& p)
     }
 }
 
+/** What a guitarist feels: with a loud guitar GAIN still changes something all the way to the middle and
+    beyond, palm mutes in a low tuning do not drown in lows, and older sessions keep their distortion. */
+static void testFeel(VND_AMPSAudioProcessor& p)
+{
+    std::cout << "Feel: loud guitar, low tuning, older sessions\n";
+    const auto thd = [&p](int m, float gain)
+    {
+        p.applyPreset(0);
+        for (auto [id, v] : { std::pair { "gateOn", 0.f }, { "palmOn", 0.f }, { "cabOn", 0.f } }) set(p, id, v);
+        set(p, "model", (float) m); set(p, "gain", gain);
+        const auto out = render(p, sine(220, 0.25, 0.5));
+        double h = 0;
+        for (int k = 2; k < 14; ++k) { const double a = tone(out.getReadPointer(0, 9600), 12000, 220 * k); h += a * a; }
+        return 100 * std::sqrt(h) / tone(out.getReadPointer(0, 9600), 12000, 220);
+    };
+    for (int m : { (int) vnd::solo, (int) vnd::us51, (int) vnd::rectified, (int) vnd::veavy, (int) vnd::vesa, (int) vnd::voldano })
+    {
+        const double two = thd(m, 2), four = thd(m, 4), full = std::max({ thd(m, 6), thd(m, 8), thd(m, 10) });
+        check(two < 0.60 * full && four < 0.97 * full, "model " + juce::String(m) + ": distortion at GAIN 2 and 4 is "
+              + juce::String(100 * two / full, 0) + " % and " + juce::String(100 * four / full, 0) + " % of the most it reaches");
+    }
+
+    std::vector<float> chug((size_t) (1.5 * fs));
+    for (double t = 0; t < 1.4; t += 0.25) for (double f : { 65.4, 98.0 }) string(chug, t, f, 0.12, 0.05, 0.12, 0.25);
+    // 0.6.2 measured 12.1, 14.6, 14.8, 14.8, 15.0 and 10.4 dB here: the limits lie between that and 0.7.0
+    for (auto [m, limit] : { std::pair { (int) vnd::solo, 11.7 }, { (int) vnd::us51, 13.0 }, { (int) vnd::rectified, 13.5 },
+                             { (int) vnd::veavy, 13.8 }, { (int) vnd::vesa, 13.2 }, { (int) vnd::voldano, 9.9 } })
+    {
+        p.applyPreset(0); set(p, "model", (float) m); set(p, "palmOn", 0); set(p, "gateOn", 0); set(p, "cabType", (float) vnd::matchingCab(m));
+        const auto a = render(p, chug);
+        const double mud = db(bandRms(a, 160, 400, 0, 1.5) / bandRms(a, 700, 3500, 0, 1.5));
+        check(mud < limit, "model " + juce::String(m) + ": mud " + juce::String(mud, 1) + " dB against the bite");
+    }
+
+    // A session from 0.6.2 has no knob version: GAIN moves on the dial, the distortion stays
+    p.applyPreset(0); set(p, "model", vnd::veavy); set(p, "gain", 4);
+    juce::MemoryBlock saved; p.getStateInformation(saved);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), (int) saved.getSize());
+    xml->removeAttribute("knobs");
+    juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    p.setStateInformation(old.getData(), (int) old.getSize());
+    const double knob = *p.parameters.getRawParameterValue("gain");
+    check(std::abs(vnd::gainFromKnob(vnd::veavy, knob) - 4.0) < 0.02, "older session: GAIN 4.0 now reads " + juce::String(knob, 1));
+    p.getStateInformation(saved); p.setStateInformation(saved.getData(), (int) saved.getSize());
+    check(std::abs(*p.parameters.getRawParameterValue("gain") - knob) < 0.01, "and is not moved a second time");
+}
+
 /** Where aliasing comes from: the 3.1 kHz test with one thing changed at a time. */
 static void probeAliasing(VND_AMPSAudioProcessor& p)
 {
@@ -923,13 +970,14 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     // Every group starts with a fresh plugin, so none can leave its settings to the next
     std::unique_ptr<VND_AMPSAudioProcessor> plugin(new VND_AMPSAudioProcessor());
-    // One group per process, so they can run side by side: tests 0..14, demos <folder>, gui <folder>
+    // One group per process, so they can run side by side: tests 0..15, demos <folder>, gui <folder>
     const juce::String what = argc > 1 ? argv[1] : "all";
     const std::vector<std::function<void()>> tests
     {
         [] { testToneStack(); }, [&] { testModels(*plugin); }, [&] { testAliasing(*plugin); }, [&] { testGate(*plugin); }, [&] { testPalm(*plugin); },
         [&] { testWidth(*plugin); }, [&] { testStateAndIR(*plugin); }, [&] { testClicksAndSpeed(*plugin); }, [&] { testExtremes(*plugin); },
         [&] { testVoicing(*plugin); }, [&] { testKnobs(*plugin); }, [&] { testPedalsAndRoom(*plugin); }, [&] { testPitchAndTuner(*plugin); }, [&] { testValves(*plugin); }, [&] { testMetal(*plugin); },
+        [&] { testFeel(*plugin); },
     };
     for (size_t i = 0; i < tests.size(); ++i)
         if (what == "all" || what == juce::String((int) i))
