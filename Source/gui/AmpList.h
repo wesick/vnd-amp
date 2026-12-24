@@ -22,7 +22,6 @@ inline const std::vector<AmpEntry>& ampEntries()
         { vnd::us51,      "US 51",      "Tight rhythm",     0xffe0953f },
         { vnd::rectified, "RECTIFIED",  "Wide and heavy",   0xffe0513f },
         { vnd::prog,      "PROG",       "Clear high gain",  0xffa98be8 },
-        { vnd::bassGrind, "BASS GRIND", "Bass, two paths",  0xff57c08a },
     };
     return all;
 }
@@ -118,32 +117,4 @@ private:
     juce::TextButton tabs[2] { juce::TextButton("V AMPS"), juce::TextButton("VND STYLE") };
     std::vector<juce::Image> thumbs;
     int model = -1, page = 0, hovered = -1;
-};
-
-/** Reserved for the bass amps. */
-class BassPanel : public juce::Component
-{
-public:
-    void paint(juce::Graphics& g) override
-    {
-        g.fillAll(colours::bar);
-        g.setColour(colours::line); g.fillRect(0, 0, 1, getHeight()); g.fillRect(0, 45, getWidth(), 1);
-        g.setColour(colours::text.withAlpha(0.8f)); g.setFont(uiFont(13, true, 0.04f));
-        g.drawText("BASS", getLocalBounds().removeFromTop(46), juce::Justification::centred);
-
-        // A bass stack in outline, waiting to be photographed
-        const float cx = (float) getWidth() * 0.5f, top = (float) getHeight() * 0.5f - 118;
-        const juce::Rectangle<float> head(cx - 36, top, 72, 28), cab(cx - 36, top + 32, 72, 112);
-        g.setColour(colours::dim.withAlpha(0.55f));
-        g.drawRoundedRectangle(head, 4, 1.3f); g.drawRoundedRectangle(cab, 4, 1.3f);
-        for (int i = 0; i < 5; ++i) g.drawEllipse(cx - 27 + (float) i * 12, top + 13, 6, 6, 1.1f);
-        for (int y = 0; y < 2; ++y) for (int x = 0; x < 2; ++x)
-        {
-            const auto c = juce::Point<float>(cx - 17 + (float) x * 34, cab.getY() + 30 + (float) y * 52);
-            g.drawEllipse(juce::Rectangle<float>(29, 29).withCentre(c), 1.2f); g.drawEllipse(juce::Rectangle<float>(9, 9).withCentre(c), 1.0f);
-        }
-        g.setColour(colours::text.withAlpha(0.75f)); g.setFont(uiFont(12, true, 0.10f));
-        g.drawText("COMING", 0, (int) cab.getBottom() + 18, getWidth(), 16, juce::Justification::centred);
-        g.drawText("SOON", 0, (int) cab.getBottom() + 34, getWidth(), 16, juce::Justification::centred);
-    }
 };

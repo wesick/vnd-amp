@@ -5,8 +5,8 @@ namespace
 constexpr int toolTop = MainPanel::barHeight + stage::height, toolKnobSize = 66;
 constexpr double pedalX[] { -4.35, -1.45, 1.45, 4.35 }, turnSeconds = 0.85;
 
-const juce::Rectangle<int> inMeter { 88, toolTop + 34, 7, 54 }, outMeter { 1445, toolTop + 34, 7, 54 }, palmMeter { 540, toolTop + 34, 7, 54 },
-                           pitchValue { 972, toolTop + 38, 58, 32 };
+const juce::Rectangle<int> inMeter { 88, toolTop + 34, 7, 54 }, outMeter { 1315, toolTop + 34, 7, 54 }, palmMeter { 531, toolTop + 34, 7, 54 },
+                           pitchValue { 915, toolTop + 38, 58, 32 };
 
 /** Cuts one photographed knob out, with soft edges, so the toolbar can use it. */
 juce::Image cutOut(const juce::Image& photo, juce::Rectangle<float> area)
@@ -43,14 +43,10 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     ampList.setBounds(0, barHeight, listWidth, stage::height);
     ampList.onChoose = [this](int m) { chooseAmp(m); };
     addAndMakeVisible(ampList);
-    bassPanel.setBounds(stageArea.getRight(), barHeight, bassWidth, stage::height);
-    addAndMakeVisible(bassPanel);
 
     // Front
     const char* const front[] { "gain", "tight", "bass", "mid", "treble", "presence", "depth", "master" };
     for (int i = 0; i < 8; ++i) addKnob(pages[stage::front], front[i], (i - 3.5) * 1.10 - 0.12, -1.10, 1.64, 0.31);
-    tight = knobs[1];
-    blend = &addKnob(pages[stage::front], "blend", -2.5 * 1.10 - 0.12, -1.10, 1.64, 0.31);
 
     // Back
     micPos = &addKnob(pages[stage::back], "micPos", 2.72, 1.42, 1.60, 0.31);
@@ -110,6 +106,12 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     pedalsKey.onClick = [this] { turnTo(view == stage::pedals ? stage::front : stage::pedals); };
     addAndMakeVisible(pedalsKey);
 
+    // Only there when a newer version is out
+    updateKey.setBounds(designWidth - 304, 12, 290, 30);
+    updateKey.onClick = [this] { processor.updater->install(); };
+    addChildComponent(updateKey);
+    processor.updater->check();
+
     // Toolbar
     {
         stage::Pictures photos;
@@ -117,40 +119,40 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     }
     addToolKnob("inGain", "INPUT", 16);
     addCombo(*this, "inMode", { 14, toolTop + 7, 104, 19 }, false);
-    gateOn.setBounds(146, toolTop + 6, 130, 20);
-    addToolKnob("gateThr", "THRESHOLD", 150); addToolKnob("gateRel", "RELEASE", 226);
-    palmOn.setBounds(326, toolTop + 6, 130, 20);
-    addToolKnob("palmAmt", "AMOUNT", 328); addToolKnob("palmSens", "SENSE", 398); addToolKnob("palmFreq", "FREQ", 468);
-    valveOn.setBounds(594, toolTop + 6, 150, 20);
+    gateOn.setBounds(142, toolTop + 6, 130, 20);
+    addToolKnob("gateThr", "THRESHOLD", 146); addToolKnob("gateRel", "RELEASE", 222);
+    palmOn.setBounds(317, toolTop + 6, 130, 20);
+    addToolKnob("palmAmt", "AMOUNT", 319); addToolKnob("palmSens", "SENSE", 389); addToolKnob("palmFreq", "FREQ", 459);
+    valveOn.setBounds(576, toolTop + 6, 150, 20);
     const auto valves = processor.parameters.getParameter("valve")->getAllValueStrings();
     for (int i = 0; i < valves.size(); ++i)
     {
         auto* b = valveKeys.add(new juce::TextButton(valves[i].toUpperCase()));
-        b->setBounds(594 + i * 75, toolTop + 38, 70, 32);
+        b->setBounds(576 + i * 75, toolTop + 38, 70, 32);
         b->onClick = [this, i] { choose("valve", (float) i); if (! valveOn.getToggleState()) choose("valveOn", 1); };
         addAndMakeVisible(b);
     }
-    toolTitles.push_back({ "PITCH", { 932, toolTop + 6, 138, 20 } });
-    toolLabels.push_back({ "SEMITONES", { 932, toolTop + 84, 138, 16 } });
-    pitchDown.setBounds(936, toolTop + 38, 32, 32); pitchUp.setBounds(1034, toolTop + 38, 32, 32);
+    toolTitles.push_back({ "PITCH", { 875, toolTop + 6, 138, 20 } });
+    toolLabels.push_back({ "SEMITONES", { 875, toolTop + 84, 138, 16 } });
+    pitchDown.setBounds(879, toolTop + 38, 32, 32); pitchUp.setBounds(977, toolTop + 38, 32, 32);
     const auto step = [this](int by) { choose("pitch", juce::jlimit(-4.0f, 4.0f, processor.parameters.getRawParameterValue("pitch")->load() + (float) by)); };
     pitchDown.onClick = [step] { step(-1); };
     pitchUp.onClick = [step] { step(1); };
-    toolTitles.push_back({ "TUNER", { 1116, toolTop + 6, 96, 20 } });
-    toolLabels.push_back({ "MUTES SOUND", { 1106, toolTop + 84, 116, 16 } });
-    tunerKey.setBounds(1122, toolTop + 38, 84, 32);
+    toolTitles.push_back({ "TUNER", { 1022, toolTop + 6, 96, 20 } });
+    toolLabels.push_back({ "MUTES SOUND", { 1012, toolTop + 84, 116, 16 } });
+    tunerKey.setBounds(1028, toolTop + 38, 84, 32);
     tunerKey.onClick = [this] { showTuner(! processor.tunerOn); };
-    toolTitles.push_back({ "QUALITY", { 1262, toolTop + 6, 110, 20 } });
-    toolLabels.push_back({ "OVERSAMPLING", { 1257, toolTop + 84, 120, 16 } });
+    toolTitles.push_back({ "QUALITY", { 1150, toolTop + 6, 110, 20 } });
+    toolLabels.push_back({ "OVERSAMPLING", { 1145, toolTop + 84, 120, 16 } });
     for (int i = 0; i < 2; ++i)
     {
         auto* b = qualityKeys.add(new juce::TextButton(i == 0 ? "x4" : "x8"));
-        b->setBounds(1267 + i * 51, toolTop + 38, 48, 32);
+        b->setBounds(1155 + i * 51, toolTop + 38, 48, 32);
         b->onClick = [this, i] { choose("quality", (float) i); };
         addAndMakeVisible(b);
     }
-    addToolKnob("output", "OUTPUT", 1458);
-    dividers = { 132, 311, 570, 910, 1093, 1237, 1414 };
+    addToolKnob("output", "OUTPUT", 1328);
+    dividers = { 128, 302, 552, 876, 1012, 1128, 1282 };
     for (auto* c : std::initializer_list<juce::Component*> { &gateOn, &palmOn, &valveOn, &pitchDown, &pitchUp, &tunerKey }) addAndMakeVisible(c);
 
     tunerScreen.setBounds(juce::Rectangle<int>(620, 250).withCentre(stageArea.getCentre()));
@@ -277,8 +279,6 @@ void MainPanel::animate(double now)
         model = m;
         look.accent = cabScreen.accent = ampColour(model);
         ampList.setModel(model);
-        tight->setVisible(model != vnd::bassGrind);
-        blend->setVisible(model == vnd::bassGrind);
         repaint();
     }
     picture.advance(elapsed, travel < 1);
@@ -286,6 +286,7 @@ void MainPanel::animate(double now)
     // The rest does not need every refresh of the screen
     if (frameCount++ % 2 != 0) return;
     cabScreen.refresh();
+    showUpdate();
     for (auto* k : { micPos, micDist }) if (k->isEnabled() == cabScreen.isUsingIR()) { k->setEnabled(! cabScreen.isUsingIR()); k->repaint(); }
     if (const int preset = processor.currentPreset; preset != presetShown)
     {
@@ -303,6 +304,21 @@ void MainPanel::animate(double now)
     if (processor.tunerOn && frameCount % 4 == 1) tunerScreen.show(processor.tuner.detect());
 }
 
+void MainPanel::showUpdate()
+{
+    using vnd::update::State;
+    const auto now = processor.updater->getState();
+    if (now == updateShown) return;
+    updateShown = now;
+    updateKey.setVisible(now != State::quiet);
+    updateKey.setToggleState(now == State::available, juce::dontSendNotification);      // lit while there is something to press
+    updateKey.setEnabled(now == State::available || now == State::failed);
+    updateKey.setButtonText(now == State::available   ? "UPDATE TO " + processor.updater->getOffered()
+                          : now == State::downloading ? juce::String("DOWNLOADING...")
+                          : now == State::waiting     ? juce::String("CLOSE YOUR DAW TO FINISH")
+                                                      : juce::String("UPDATE FAILED - TRY AGAIN"));
+}
+
 void MainPanel::updateMeters()
 {
     const auto fall = [this](std::atomic<float>& peak, float& level, juce::Rectangle<int> area)
@@ -316,7 +332,7 @@ void MainPanel::updateMeters()
     fall(processor.outputPeak, outLevel, outMeter);
 
     if (const float r = processor.palmReductionDb.load(); std::abs(r - reduction) > 0.05f) { reduction = r; repaint(palmMeter); }
-    if (const bool open = processor.gateOpen.load(); open != gateLight) { gateLight = open; repaint(280, toolTop + 6, 20, 20); }
+    if (const bool open = processor.gateOpen.load(); open != gateLight) { gateLight = open; repaint(276, toolTop + 6, 20, 20); }
 
     // Tubes warm up with the playing and cool down slowly
     const float wanted = juce::jlimit(0.0f, 1.0f, (juce::Decibels::gainToDecibels(outLevel, -60.0f) + 42.0f) / 36.0f);
@@ -347,7 +363,7 @@ void MainPanel::paint(juce::Graphics& g)
     for (const auto& t : toolLabels) g.drawText(t.text, t.area, juce::Justification::centred);
 
     static const char* const valves[] { "", "EL34", "6L6", "EL84" };
-    g.drawText("STOCK TUBES OF THIS AMP:  " + juce::String(valves[vnd::stockValve(model)]), 590, toolTop + 84, 300, 16, juce::Justification::centred);
+    g.drawText("STOCK TUBES OF THIS AMP:  " + juce::String(valves[vnd::stockValve(model)]), 572, toolTop + 84, 300, 16, juce::Justification::centred);
 
     const auto meter = [&g](juce::Rectangle<int> r, float level)
     {
@@ -365,8 +381,8 @@ void MainPanel::paint(juce::Graphics& g)
     g.fillRoundedRectangle(palmMeter.toFloat().withHeight((float) palmMeter.getHeight() * juce::jlimit(0.0f, 1.0f, reduction / 12.0f)), 2);
 
     // Lit while the gate lets the guitar through
-    if (gateLight) drawLamp(g, { 290, (float) toolTop + 16 }, 3, colours::green);
-    else { g.setColour(juce::Colour(0xff3b3a39)); g.fillEllipse(287, (float) toolTop + 13, 6, 6); }
+    if (gateLight) drawLamp(g, { 286, (float) toolTop + 16 }, 3, colours::green);
+    else { g.setColour(juce::Colour(0xff3b3a39)); g.fillEllipse(283, (float) toolTop + 13, 6, 6); }
 
     g.setColour(colours::screen); g.fillRoundedRectangle(pitchValue.toFloat(), 4);
     g.setColour(pitchShown == 0 ? colours::dim : look.accent); g.setFont(uiFont(19));

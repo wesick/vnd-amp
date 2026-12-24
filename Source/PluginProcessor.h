@@ -6,11 +6,14 @@
 #include "dsp/Dynamics.h"
 #include "dsp/Pitch.h"
 #include "dsp/Reverb.h"
+#include "update/Updater.h"
 
 class VND_AMPSAudioProcessor : public juce::AudioProcessor,
                                private juce::Timer
 {
 public:
+    juce::SharedResourcePointer<vnd::update::Updater> updater;      // one for all the open amps; a download outlives the window
+
     VND_AMPSAudioProcessor();
     ~VND_AMPSAudioProcessor() override;
 

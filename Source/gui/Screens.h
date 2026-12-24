@@ -21,7 +21,7 @@ public:
         const auto cabs = processor.parameters.getParameter("cabType")->getAllValueStrings();
         for (int i = 0; i < cabs.size(); ++i)
         {
-            if (i < vnd::numStyleCabs) names[1].add(cabs[i]);
+            if (i < vnd::numStyleCabs) { if (! cabs[i].startsWith("Bass")) { names[1].add(cabs[i]); styleIds.push_back(i); } }
             else if ((i - vnd::numStyleCabs) % 2 == 0) names[0].add(cabs[i].fromFirstOccurrenceOf(" ", false, false));
         }
         mics = processor.parameters.getParameter("micType")->getAllValueStrings();
@@ -85,7 +85,7 @@ public:
             return;
         }
         const int cab = (int) get("cabType");
-        list(g, cabList, names[page], page == 1 ? cab : cab < vnd::numStyleCabs ? -1 : (cab - vnd::numStyleCabs) / 2, rows());
+        list(g, cabList, names[page], page == 1 ? styleRow(cab) : cab < vnd::numStyleCabs ? -1 : (cab - vnd::numStyleCabs) / 2, rows());
         list(g, micList, mics, (int) get("micType"), 7);
         drawPad(g);
     }
@@ -102,7 +102,7 @@ public:
         if (cabList.contains(e.getPosition())) 
         {
             const int i = (e.y - cabList.getY()) / (cabList.getHeight() / rows());
-            if (i >= 0 && i < names[page].size()) set("cabType", page == 1 ? i : vnd::numStyleCabs + 2 * i + size);
+            if (i >= 0 && i < names[page].size()) set("cabType", page == 1 ? styleIds[(size_t) i] : vnd::numStyleCabs + 2 * i + size);
         }
         else if (micList.contains(e.getPosition())) pick("micType", mics.size(), (e.y - micList.getY()) / (micList.getHeight() / 7));
         else if (pad.contains(e.getPosition()))
@@ -136,6 +136,13 @@ private:
     {
         auto* p = processor.parameters.getParameter(id);
         p->beginChangeGesture(); p->setValueNotifyingHost(p->convertTo0to1((float) v)); p->endChangeGesture();
+    }
+
+    std::vector<int> styleIds;      // the cabinet behind each row of the VND style list
+    int styleRow(int cab) const
+    {
+        const auto at = std::find(styleIds.begin(), styleIds.end(), cab);
+        return at == styleIds.end() ? -1 : (int) (at - styleIds.begin());
     }
 
     int rows() const { return page == 0 ? vnd::speakers::numBrands : 7; }

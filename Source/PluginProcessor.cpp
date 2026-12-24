@@ -4,7 +4,7 @@
 namespace
 {
 constexpr int chunkSize = 32;   // how often knob movements reach the filters
-constexpr int knobVersion = 2;  // 2: GAIN travels as in vnd::gainTravel. Sessions without a number are older
+constexpr int knobVersion = 3;  // 2: GAIN travels as in vnd::gainTravel. 3: the bass amp and its two presets are gone
 
 struct Preset
 {
@@ -26,8 +26,6 @@ const std::vector<Preset>& getPresets()
         { "Lead - Singing Solo", { { "model", solo }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 4.5f }, { "odLevel", 6.5f }, { "gain", 6.6f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 5 }, { "cabType", 0 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 32 }, { "roomDecay", 5 }, { "gateRel", 160 }, { "palmAmt", 30 } } },
         { "Lead - Prog Fluid", { { "model", prog }, { "compOn", 1 }, { "compAmt", 45 }, { "odOn", 1 }, { "odDrive", 2.5f }, { "odLevel", 6.5f }, { "gain", 6 }, { "mid", 8.2f }, { "treble", 4.2f }, { "cabType", 0 }, { "micType", 5 }, { "width", 45 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 30 } } },
         { "Clean - Glass Hall", { { "model", clean }, { "compOn", 1 }, { "compAmt", 45 }, { "gain", 4 }, { "treble", 5.8f }, { "cabType", 3 }, { "micType", 3 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 40 }, { "tight", 40 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 35 } } },
-        { "Bass - Grind Mix", { { "model", bassGrind }, { "gain", 5.5f }, { "blend", 60 }, { "bass", 5.5f }, { "mid", 5 }, { "treble", 5.5f }, { "cabType", 4 }, { "micType", 1 }, { "tight", 20 }, { "loCut", 30 }, { "hiCut", 8000 }, { "palmOn", 0 }, { "gateThr", -66 } } },
-        { "Bass - Clean Punch", { { "model", bassGrind }, { "compOn", 1 }, { "compAmt", 50 }, { "gain", 2.5f }, { "blend", 20 }, { "bass", 6 }, { "mid", 5.5f }, { "treble", 5 }, { "cabType", 5 }, { "micType", 3 }, { "tight", 20 }, { "loCut", 28 }, { "hiCut", 12000 }, { "palmOn", 0 }, { "gateOn", 0 } } },
 
         { "VND Style - US 51", { { "model", us51 }, { "cabType", 0 } } },
 
@@ -100,7 +98,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("gateThr", "Gate Threshold", -90, -20, -62, "dB");
     number("gateRel", "Gate Release", 10, 400, 80, "ms", 0, 80);
 
-    choice("model", "Amp", { "VND Clean", "VND Brit", "VND Solo", "VND Prog", "VND Bass Grind", "VND US 51", "VND Rectified",
+    choice("model", "Amp", { "VND Clean", "VND Brit", "VND Solo", "VND Prog", "(removed)", "VND US 51", "VND Rectified",
                              "Clean", "Vrunch", "Varshal", "Veavy", "Vesa", "Voldano" }, vnd::varshal);
     toggle("valveOn", "Valve Power On", true);
     choice("valve", "Power Valves", { "Stock", "EL34", "6L6", "EL84" }, vnd::valveStock);
@@ -112,7 +110,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("presence", "Presence", 0, 10, 5);
     number("depth", "Depth", 0, 10, 5);
     number("master", "Master", 0, 10, 4);
-    number("blend", "Bass Drive Blend", 0, 100, 70, "%", 0);
+    number("blend", "(not used)", 0, 100, 70, "%", 0);
 
     toggle("compOn", "Compressor On", false);
     number("compAmt", "Compressor Amount", 0, 100, 40, "%", 0);
@@ -603,6 +601,16 @@ void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInByt
         const auto model = state.getChildWithProperty("id", "model");
         if (gain.isValid() && model.isValid())
             gain.setProperty("value", vnd::knobFromGain((int) model["value"], (double) gain["value"]), nullptr);
+    }
+    if ((int) state.getProperty("knobs", 1) < 3)      // the bass presets were numbers 9 and 10
+        if (const int preset = currentPreset; preset >= 9)
+            currentPreset = preset <= 10 ? -1 : preset - 2;
+    // A session that used the bass amp opens on the clean one
+    if (auto model = state.getChildWithProperty("id", "model"); model.isValid() && (int) model["value"] == vnd::bassGrind)
+    {
+        model.setProperty("value", (int) vnd::clean, nullptr);
+        if (auto cab = state.getChildWithProperty("id", "cabType"); cab.isValid())
+            cab.setProperty("value", vnd::matchingCab(vnd::clean), nullptr);
     }
     const auto ir = state.getChildWithName("USER_IR");
     UserIR loaded;

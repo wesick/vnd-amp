@@ -1,5 +1,5 @@
 // Offline checks of the whole plugin.
-// Usage: VND_TESTS [all | 0..15 | demos <folder for WAV files> | gui <folder for screenshots>]
+// Usage: VND_TESTS [all | 0..17 | demos <folder for WAV files> | gui <folder for screenshots>]
 #include <JuceHeader.h>
 #include <complex>
 #include "../Source/PluginEditor.h"
@@ -811,6 +811,138 @@ static void testFeel(VND_AMPSAudioProcessor& p)
     check(std::abs(*p.parameters.getRawParameterValue("gain") - knob) < 0.01, "and is not moved a second time");
 }
 
+/** The Update button, from the signed list to the swapped plugin, all in a temporary folder. */
+static void testUpdate()
+{
+    using namespace vnd::update;
+    std::cout << "Update: signed list, download, installer\n";
+    check(isNewer("0.10.0", "0.9.9") && ! isNewer("0.7.0", "0.7.0") && ! isNewer("0.6.2", "0.7.0"), "only a higher version counts as newer");
+
+    const auto root = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("vnd update test", "", false);
+    root.createDirectory();
+    const auto run = [](const juce::StringArray& command)
+    {
+        juce::ChildProcess c;
+        if (! c.start(command)) return juce::String();
+        const auto out = c.readAllProcessOutput();
+        c.waitForProcessToFinish(30000);
+        return out.trim();
+    };
+
+    // A key that exists only for this test
+    const auto key = root.getChildFile("key.pem");
+    run({ "openssl", "genrsa", "-out", key.getFullPathName(), "3072" });
+    const auto modulus = run({ "openssl", "rsa", "-in", key.getFullPathName(), "-noout", "-modulus" }).fromLastOccurrenceOf("=", false, false);
+
+    const auto makePlugin = [&run](const juce::File& bundle, const juce::String& version)
+    {
+        bundle.getChildFile("Contents/MacOS").createDirectory();
+        bundle.getChildFile("Contents/Resources").createDirectory();
+        bundle.getChildFile("Contents/Resources/version.txt").create();
+        bundle.getChildFile("Contents/Resources/version.txt").replaceWithText(version);
+       #if JUCE_MAC
+        juce::File("/usr/bin/true").copyFileTo(bundle.getChildFile("Contents/MacOS/Test"));
+        bundle.getChildFile("Contents/Info.plist").replaceWithText("<?xml version=\"1.0\" encoding=\"UTF-8\"?><plist version=\"1.0\"><dict>"
+            "<key>CFBundleExecutable</key><string>Test</string><key>CFBundleIdentifier</key><string>test.vnd</string></dict></plist>");
+        run({ "codesign", "--force", "-s", "-", bundle.getFullPathName() });
+       #else
+        juce::ignoreUnused(run);
+       #endif
+    };
+    const auto installed = root.getChildFile("plugins/Test.vst3"), next = root.getChildFile("release/Test.vst3");
+    makePlugin(installed, "old");
+    makePlugin(next, "new");
+    const auto zip = root.getChildFile("release/Test.zip");
+   #if JUCE_WINDOWS
+    run({ "powershell", "-NoProfile", "-Command", "Compress-Archive -LiteralPath '" + next.getFullPathName() + "' -DestinationPath '" + zip.getFullPathName() + "'" });
+   #else
+    run({ "ditto", "-c", "-k", "--keepParent", next.getFullPathName(), zip.getFullPathName() });
+   #endif
+
+    const auto list = root.getChildFile("release/list.json");
+    const auto publish = [&](const juce::String& version, const juce::String& sum)
+    {
+        auto* entry = new juce::DynamicObject();
+        entry->setProperty("url", juce::URL(zip).toString(false));
+        entry->setProperty("sha256", sum);
+        auto* all = new juce::DynamicObject();
+        all->setProperty("product", "Test");
+        all->setProperty("version", version);
+        const juce::var shared(entry);
+        all->setProperty("mac", shared);
+        all->setProperty("windows", shared);
+        list.replaceWithText(juce::JSON::toString(juce::var(all)));
+        run({ "openssl", "dgst", "-sha256", "-sign", key.getFullPathName(), "-out", list.getFullPathName() + ".sig", list.getFullPathName() });
+    };
+    const auto wait = [](const std::function<bool()>& done)
+    {
+        for (int i = 0; i < 600 && ! done(); ++i) juce::Thread::sleep(100);
+        return done();
+    };
+    const auto config = [&](const juce::String& work, int host)
+    {
+        return Config { juce::URL(list), modulus, "Test", "1.0.0", installed, root.getChildFile(work), host };
+    };
+    const auto lookAt = [&](Updater& u) { u.check(); wait([&u] { return ! u.isBusy(); }); return u.getState(); };
+    const auto version = [&installed] { return installed.getChildFile("Contents/Resources/version.txt").loadFileAsString().trim(); };
+    const auto sum = juce::SHA256(zip).toHexString();
+
+    publish("1.0.0", sum);
+    { Updater u(config("a", 0)); check(lookAt(u) == State::quiet, "nothing to offer for the same version"); }
+    publish("1.1.0", sum);
+    list.appendText(" ");
+    { Updater u(config("b", 0)); check(lookAt(u) == State::quiet, "a list changed after signing is ignored"); }
+
+    publish("1.1.0", juce::String::repeatedString("0", 64));
+    {
+        Updater u(config("c", 0));
+        lookAt(u);
+        u.install();
+        wait([&u] { return ! u.isBusy(); });
+        check(u.getState() == State::failed && version() == "old", "a download that is not the signed one is refused");
+    }
+
+    publish("1.1.0", sum);
+    // A host that stays open for a few seconds
+   #if JUCE_WINDOWS
+    const int host = run({ "powershell", "-NoProfile", "-Command", "(Start-Process powershell -ArgumentList '-Command Start-Sleep 20' -PassThru -WindowStyle Hidden).Id" }).getIntValue();
+   #else
+    const int host = run({ "/bin/sh", "-c", "sleep 8 >/dev/null 2>&1 & echo $!" }).getIntValue();
+   #endif
+    Updater u(config("d", host));
+    check(lookAt(u) == State::available && u.getOffered() == "1.1.0", "the newer version is offered");
+    u.install();
+    wait([&u] { return ! u.isBusy(); });
+    check(u.getState() == State::waiting && version() == "old", "downloaded, and the plugin is left alone while the host runs");
+    { Updater again(config("d", host)); check(lookAt(again) == State::waiting, "reopening does not start a second installer"); }
+    const auto status = root.getChildFile("d/status");
+    wait([&status] { return status.existsAsFile(); });
+    juce::Thread::sleep(500);
+    check(status.loadFileAsString().trim() == "installed" && version() == "new", "installed once the host closed: " + status.loadFileAsString().trim());
+    check(root.getChildFile("d/previous/Test.vst3/Contents/Resources/version.txt").loadFileAsString().trim() == "old", "the old version is kept");
+    root.deleteRecursively();
+}
+
+/** Sessions from before 0.8.0, when there was a bass amp and two bass presets. */
+static void testNoBass(VND_AMPSAudioProcessor& p)
+{
+    std::cout << "Bass removed: older sessions\n";
+    check(! VND_AMPSAudioProcessor::getPresetNames().joinIntoString("|").contains("Bass"), "no bass preset left");
+    const auto reopen = [&p](int model, int preset)
+    {
+        p.applyPreset(0); set(p, "model", (float) model); p.currentPreset = preset;
+        juce::MemoryBlock saved; p.getStateInformation(saved);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), (int) saved.getSize());
+        xml->setAttribute("knobs", 2);
+        juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary(*xml, old);
+        p.setStateInformation(old.getData(), (int) old.getSize());
+        return std::pair { (int) *p.parameters.getRawParameterValue("model"), (int) p.currentPreset };
+    };
+    check(reopen(vnd::bassGrind, 9) == std::pair { (int) vnd::clean, -1 }, "a bass session opens on the clean amp");
+    check(reopen(vnd::us51, 11) == std::pair { (int) vnd::us51, 9 }, "a later preset keeps its name");
+    check(reopen(vnd::brit, 5) == std::pair { (int) vnd::brit, 5 }, "an earlier one too");
+}
+
 /** Where aliasing comes from: the 3.1 kHz test with one thing changed at a time. */
 static void probeAliasing(VND_AMPSAudioProcessor& p)
 {
@@ -970,14 +1102,14 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     // Every group starts with a fresh plugin, so none can leave its settings to the next
     std::unique_ptr<VND_AMPSAudioProcessor> plugin(new VND_AMPSAudioProcessor());
-    // One group per process, so they can run side by side: tests 0..15, demos <folder>, gui <folder>
+    // One group per process, so they can run side by side: tests 0..17, demos <folder>, gui <folder>
     const juce::String what = argc > 1 ? argv[1] : "all";
     const std::vector<std::function<void()>> tests
     {
         [] { testToneStack(); }, [&] { testModels(*plugin); }, [&] { testAliasing(*plugin); }, [&] { testGate(*plugin); }, [&] { testPalm(*plugin); },
         [&] { testWidth(*plugin); }, [&] { testStateAndIR(*plugin); }, [&] { testClicksAndSpeed(*plugin); }, [&] { testExtremes(*plugin); },
         [&] { testVoicing(*plugin); }, [&] { testKnobs(*plugin); }, [&] { testPedalsAndRoom(*plugin); }, [&] { testPitchAndTuner(*plugin); }, [&] { testValves(*plugin); }, [&] { testMetal(*plugin); },
-        [&] { testFeel(*plugin); },
+        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); },
     };
     for (size_t i = 0; i < tests.size(); ++i)
         if (what == "all" || what == juce::String((int) i))

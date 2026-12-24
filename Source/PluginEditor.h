@@ -10,8 +10,8 @@ class MainPanel : public juce::Component,
                   public juce::FileDragAndDropTarget
 {
 public:
-    static constexpr int barHeight = 54, toolHeight = 109, listWidth = 210, bassWidth = 130,
-                         designWidth = listWidth + stage::width + bassWidth, designHeight = barHeight + stage::height + toolHeight;
+    static constexpr int barHeight = 54, toolHeight = 109, listWidth = 210,
+                         designWidth = listWidth + stage::width, designHeight = barHeight + stage::height + toolHeight;
 
     explicit MainPanel(VND_AMPSAudioProcessor&);
     ~MainPanel() override;
@@ -34,6 +34,7 @@ private:
     juce::ComboBox& addCombo(juce::Component& parent, const char* id, juce::Rectangle<int> bounds, bool onPicture);
     void choose(const char* id, float plainValue);
     void updateMeters();
+    void showUpdate();
     void stepPreset(int by);
     void chooseAmp(int newModel);
 
@@ -44,7 +45,6 @@ private:
     CabScreen cabScreen;
     TunerScreen tunerScreen;
     AmpList ampList;
-    BassPanel bassPanel;
     ValueTag tag;
 
     juce::OwnedArray<PhotoKnob> knobs;
@@ -52,8 +52,11 @@ private:
     juce::OwnedArray<juce::ComboBox> combos;
     juce::OwnedArray<APVTS::ComboBoxAttachment> comboLinks;
     juce::OwnedArray<juce::TextButton> viewTabs, qualityKeys, valveKeys;
-    PhotoKnob *tight = nullptr, *blend = nullptr, *micPos = nullptr, *micDist = nullptr;
+    PhotoKnob *micPos = nullptr, *micDist = nullptr;
     juce::Image toolKnob;
+
+    juce::TextButton updateKey;
+    vnd::update::State updateShown = vnd::update::State::quiet;
 
     juce::ComboBox presets;
     std::vector<int> presetOrder;
