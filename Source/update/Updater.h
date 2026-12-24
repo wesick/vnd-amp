@@ -185,6 +185,8 @@ private:
         const auto script = config.work.getChildFile("install.ps1");
         const juce::String text = juce::String()
             + "$ErrorActionPreference = 'Stop'\n"
+            // Another PowerShell may have left its own module folders in the environment, which hide this one's commands
+            + "$env:PSModulePath = Join-Path $PSHOME 'Modules'\n"
             + "$work = " + quoted(config.work.getFullPathName()) + "\n"
             + "$zip = " + quoted(zip.getFullPathName()) + "\n"
             + "$target = " + quoted(config.plugin.getFullPathName()) + "\n"
