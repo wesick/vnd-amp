@@ -235,10 +235,10 @@ class PedalsButton : public juce::Button
 public:
     PedalsButton() : juce::Button("Pedals") { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
 
-    void show(bool pedalsInView, int pedalsOn, juce::Colour newAccent)
+    void show(bool pedalsInView, int pedalsOn, juce::Colour newAccent, int howMany = 4)
     {
-        if (pedalsInView == open && pedalsOn == lit && newAccent == accent) return;
-        open = pedalsInView; lit = pedalsOn; accent = newAccent;
+        if (pedalsInView == open && pedalsOn == lit && newAccent == accent && howMany == count) return;
+        open = pedalsInView; lit = pedalsOn; accent = newAccent; count = howMany;
         repaint();
     }
 
@@ -252,9 +252,9 @@ public:
         g.setFont(uiFont(13, true, 0.10f));
         if (open) { g.drawText("BACK TO AMP", r, juce::Justification::centred); return; }
         g.drawText("PEDALS", r.withTrimmedRight(62), juce::Justification::centred);
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < count; ++i)
         {
-            const juce::Point<float> at { r.getRight() - 68 + 14.0f * (float) i, r.getCentreY() };
+            const juce::Point<float> at { r.getRight() - 26 - 14.0f * (float) (count - 1 - i), r.getCentreY() };
             if (lit & (1 << i)) drawLamp(g, at, 3, colours::red);
             else { g.setColour(juce::Colour(0xff4a4846)); g.fillEllipse(juce::Rectangle<float>(6, 6).withCentre(at)); }
         }
@@ -262,7 +262,7 @@ public:
 
 private:
     bool open = false;
-    int lit = 0;
+    int lit = 0, count = 4;
     juce::Colour accent { colours::amber };
 };
 

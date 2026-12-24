@@ -39,6 +39,10 @@ const std::vector<Preset>& getPresets()
         { "Vesa - Modern Wall", { { "model", vesa }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odLevel", 7 }, { "gain", 5.5f }, { "bass", 4.2f }, { "mid", 5 }, { "treble", 5.8f }, { "cabType", 12 }, { "micType", 4 }, { "tight", 80 }, { "gateThr", -58 }, { "gateRel", 50 }, { "palmAmt", 60 } } },
         { "Voldano - Big Rhythm", { { "model", voldano }, { "gain", 6.3f }, { "bass", 5 }, { "mid", 5.8f }, { "treble", 4.2f }, { "presence", 3.4f }, { "cabType", 18 }, { "micType", 4 }, { "tight", 75 }, { "gateThr", -62 }, { "gateRel", 60 }, { "palmAmt", 50 } } },
         { "Voldano - Super Lead", { { "model", voldano }, { "gain", 7.9f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 4.2f }, { "cabType", 16 }, { "micType", 5 }, { "width", 35 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 25 } } },
+        { "Bass - Crystal Clarity", { { "b_model", 0 }, { "b_blend", 2 }, { "b_drive", 3 }, { "b_compOn", 1 }, { "b_compAmt", 35 }, { "b_cab", 1 } } },
+        { "Bass - Picker", { { "b_model", 1 }, { "b_blend", 5 }, { "b_drive", 4 }, { "b_hiMid", 6 }, { "b_compOn", 1 }, { "b_cab", 0 } } },
+        { "Bass - Growl", { { "b_model", 2 }, { "b_blend", 6 }, { "b_drive", 5 }, { "b_loMid", 5.5f }, { "b_cab", 0 } } },
+        { "Bass - Grit N Smash", { { "b_model", 3 }, { "b_blend", 7 }, { "b_drive", 6 }, { "b_treble", 5.5f }, { "b_cab", 0 }, { "gateThr", -58 } } },
     };
     return presets;
 }
@@ -164,6 +168,47 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("width", "Width", 0, 100, 0, "%", 0);
     number("output", "Output", -30, 12, 0, "dB");
 
+    // The bass side. Its own knobs, so switching sides never moves a guitar setting
+    choice("side", "Instrument", { "Guitar", "Bass" }, 0);
+    choice("b_model", "Bass Amp", { "Crystal Clarity", "Picker", "Growl", "Grit N Smash" }, 0);
+    number("b_gain", "Bass Gain", 0, 10, 5);
+    number("b_blend", "Bass Blend", 0, 10, 5);
+    number("b_bass", "Bass Low", 0, 10, 5);
+    number("b_loMid", "Bass Lo Mid", 0, 10, 5);
+    number("b_hiMid", "Bass Hi Mid", 0, 10, 5);
+    number("b_treble", "Bass Treble", 0, 10, 5);
+    number("b_drive", "Bass Drive", 0, 10, 4);
+    number("b_master", "Bass Master", 0, 10, 5);
+    toggle("b_valveOn", "Bass Valve Power On", true);
+    choice("b_valve", "Bass Power Valves", { "Stock", "6550", "KT88", "6L6" }, 0);
+    choice("b_cab", "Bass Cabinet", { "8x10", "4x10", "1x15", "DI" }, 0);
+    number("b_loCut", "Bass Low Cut", 20, 250, 30, "Hz", 0, 80);
+    number("b_hiCut", "Bass High Cut", 3000, 20000, 16000, "Hz", 0, 9000);
+    number("b_width", "Bass Width", 0, 100, 0, "%", 0);
+    toggle("b_compOn", "Bass Compressor On", false);
+    number("b_compAmt", "Bass Compressor Amount", 0, 100, 40, "%", 0);
+    number("b_compAtk", "Bass Compressor Attack", 1, 60, 15, "ms", 0, 15);
+    number("b_compLvl", "Bass Compressor Level", -12, 12, 0, "dB");
+    toggle("b_darkOn", "DARK V On", false);
+    number("b_darkLevel", "DARK V Level", 0, 10, 5);
+    number("b_darkBlend", "DARK V Blend", 0, 10, 6);
+    number("b_darkDrive", "DARK V Drive", 0, 10, 4);
+    number("b_darkLow", "DARK V Low", 0, 10, 5);
+    number("b_darkLoMid", "DARK V Lo Mids", 0, 10, 5);
+    number("b_darkHiMid", "DARK V Hi Mids", 0, 10, 5);
+    number("b_darkTreble", "DARK V Treble", 0, 10, 5);
+    choice("b_darkAttack", "DARK V Attack", { "Cut", "Flat", "Boost" }, 1);
+    choice("b_darkGrunt", "DARK V Grunt", { "Cut", "Flat", "Boost" }, 1);
+    toggle("b_preOn", "V-AMP 1000 On", false);
+    number("b_prePre", "V-AMP Pre", 0, 10, 4);
+    number("b_preBuzz", "V-AMP Buzz", 0, 10, 5);
+    number("b_prePunch", "V-AMP Punch", 0, 10, 5);
+    number("b_preCrunch", "V-AMP Crunch", 0, 10, 5);
+    number("b_preDrive", "V-AMP Drive", 0, 10, 4);
+    number("b_preLow", "V-AMP Low", 0, 10, 5);
+    number("b_preHigh", "V-AMP High", 0, 10, 5);
+    number("b_preLevel", "V-AMP Level", 0, 10, 5);
+
     return layout;
 }
 
@@ -180,6 +225,15 @@ vnd::AmpSettings VND_AMPSAudioProcessor::readAmpSettings() const
              value("presence"), value("depth"), value("master"), value("blend"),
              value("odOn"), value("odDrive"), value("odTone"), value("odLevel"),
              value("distOn"), value("distDrive"), value("distTone"), value("distMid"), value("distLevel") };
+}
+
+vnd::BassSettings VND_AMPSAudioProcessor::readBassSettings() const
+{
+    return { value("b_gain"), value("b_blend"), value("b_bass"), value("b_loMid"), value("b_hiMid"), value("b_treble"), value("b_drive"), value("b_master"),
+             value("b_darkOn"), value("b_darkLevel"), value("b_darkBlend"), value("b_darkDrive"), value("b_darkLow"), value("b_darkLoMid"),
+             value("b_darkHiMid"), value("b_darkTreble"), value("b_darkAttack"), value("b_darkGrunt"),
+             value("b_preOn"), value("b_prePre"), value("b_preBuzz"), value("b_prePunch"), value("b_preCrunch"), value("b_preDrive"),
+             value("b_preLow"), value("b_preHigh"), value("b_preLevel") };
 }
 
 void VND_AMPSAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBlock)
@@ -210,6 +264,15 @@ void VND_AMPSAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
         a.prepare(oversampledRate(qualityNow));
         a.update(modelNow, distTypeNow, valveNow, ampNow);
     }
+    sideNow = isBass() ? 1 : 0;
+    bassModelNow = (int) value("b_model");
+    bassValveNow = value("b_valveOn") > 0.5f ? (int) value("b_valve") : (int) vnd::bassValveOff;
+    bassNow = readBassSettings();
+    for (auto& b : basses)
+    {
+        b.prepare(oversampledRate(qualityNow));
+        b.update(bassModelNow, bassValveNow, bassNow);
+    }
     compressor.prepare(sampleRate);
     reverb.prepare(sampleRate);
 
@@ -231,7 +294,7 @@ void VND_AMPSAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     width.setCurrentAndTargetValue(value("width") * 0.008f);
     cabMix.setCurrentAndTargetValue(value("cabOn") > 0.5f ? 1.0f : 0.0f);
 
-    compMix.setCurrentAndTargetValue(value("compOn"));
+    compMix.setCurrentAndTargetValue(value(isBass() ? "b_compOn" : "compOn"));
     roomMix.setCurrentAndTargetValue(0.0f);
     tunerMute.setCurrentAndTargetValue(tunerOn ? 0.0f : 1.0f);
 
@@ -246,7 +309,7 @@ void VND_AMPSAudioProcessor::updateLatency()
     const auto& o = oversampling[(size_t) value("quality")];
     if (o == nullptr) return;
     const int wanted = juce::roundToInt(o->getLatencyInSamples())
-                     + vnd::PitchShifter::latency((int) value("pitch"), (int) value("model") == vnd::bassGrind, currentRate);
+                     + vnd::PitchShifter::latency((int) value("pitch"), isBass(), currentRate);
     if (wanted != getLatencySamples()) setLatencySamples(wanted);
 }
 
@@ -254,7 +317,9 @@ void VND_AMPSAudioProcessor::updateCabinet()
 {
     const juce::ScopedLock sl(irLock);
 
-    const vnd::CabSettings wanted { (int) value("cabType"), (int) value("micType"), value("micPos"), value("micDist") };
+    static const int bassCabs[] { vnd::eightTen, vnd::fourTen, vnd::oneFifteen, vnd::eightTen };       // 8x10, 4x10, 1x15; DI bypasses
+    const bool bass = isBass();
+    const vnd::CabSettings wanted { bass ? bassCabs[(int) value("b_cab")] : (int) value("cabType"), (int) value("micType"), value("micPos"), value("micDist") };
     const int source = value("cabSrc") > 0.5f && ! userIR.samples.empty() ? 1 : 0;
 
     if (! cabinetDirty.exchange(false) && source == loadedSource && (source == 1 || wanted == loadedCab))
@@ -277,7 +342,11 @@ void VND_AMPSAudioProcessor::processAmp(int channels, int numSamples)
     const auto target = readAmpSettings();
     const int wantedModel = (int) value("model"), wantedType = (int) value("distType"), wantedQuality = (int) value("quality"),
               wantedValve = value("valveOn") > 0.5f ? (int) value("valve") : (int) vnd::valveOff;
-    const auto differs = [&] { return wantedModel != modelNow || wantedType != distTypeNow || wantedQuality != qualityNow || wantedValve != valveNow; };
+    const auto bassTarget = readBassSettings();
+    const int wantedSide = isBass() ? 1 : 0, wantedBass = (int) value("b_model"),
+              wantedBassValve = value("b_valveOn") > 0.5f ? (int) value("b_valve") : (int) vnd::bassValveOff;
+    const auto differs = [&] { return wantedModel != modelNow || wantedType != distTypeNow || wantedQuality != qualityNow || wantedValve != valveNow
+                                   || wantedSide != sideNow || wantedBass != bassModelNow || wantedBassValve != bassValveNow; };
     const double knobSpeed = 1.0 - std::exp(-chunkSize / (0.015 * currentRate));
     const double fadeStep = 1.0 / (0.008 * currentRate);
 
@@ -297,11 +366,22 @@ void VND_AMPSAudioProcessor::processAmp(int channels, int numSamples)
                 qualityNow = wantedQuality;
                 oversampling[qualityNow]->reset();
                 for (auto& a : amps) a.prepare(oversampledRate(qualityNow));
+                for (auto& b : basses) b.prepare(oversampledRate(qualityNow));
             }
+            sideNow = wantedSide;
+            bassModelNow = wantedBass;
+            bassValveNow = wantedBassValve;
+            bassNow = bassTarget;
+            for (auto& b : basses) { b.reset(); b.update(bassModelNow, bassValveNow, bassNow); }
             ampNow = target;
             for (auto& a : amps) { a.reset(); a.update(modelNow, distTypeNow, valveNow, ampNow); }
         }
-        else if (! ampNow.closeTo(target))
+        else if (sideNow == 1 && ! bassNow.closeTo(bassTarget))
+        {
+            bassNow.moveTowards(bassTarget, knobSpeed);
+            for (auto& b : basses) b.update(bassModelNow, bassValveNow, bassNow);
+        }
+        else if (sideNow == 0 && ! ampNow.closeTo(target))
         {
             ampNow.moveTowards(target, knobSpeed);
             for (auto& a : amps) a.update(modelNow, distTypeNow, valveNow, ampNow);
@@ -313,8 +393,12 @@ void VND_AMPSAudioProcessor::processAmp(int channels, int numSamples)
         for (int c = 0; c < channels; ++c)
         {
             auto* d = up.getChannelPointer((size_t) c);
-            for (size_t i = 0; i < up.getNumSamples(); ++i)
-                d[i] = (float) amps[c].process(d[i]);
+            if (sideNow == 1)
+                for (size_t i = 0; i < up.getNumSamples(); ++i)
+                    d[i] = (float) basses[c].process(d[i]);
+            else
+                for (size_t i = 0; i < up.getNumSamples(); ++i)
+                    d[i] = (float) amps[c].process(d[i]);
         }
         oversampling[qualityNow]->processSamplesDown(block);
 
@@ -336,13 +420,14 @@ void VND_AMPSAudioProcessor::processChunk(float* const* out, int numOut, int num
     const int firstInput = inMode == 1 && numIn == 2 ? 1 : 0;
 
     // A bass is all lows by nature, so there the control waits for a much bigger build-up
-    palm.set(value("palmOn") > 0.5f, value("palmAmt"), value("palmFreq"),
+    const bool bass = isBass();
+    palm.set(! bass && value("palmOn") > 0.5f, value("palmAmt"), value("palmFreq"),
              10.0 - 0.16 * value("palmSens") + (modelNow == vnd::bassGrind ? 14.0 : 0.0));
 
     // Input level, gate and palm mute detection on the clean signal
     gate.set(value("gateOn") > 0.5f, value("gateThr"), value("gateRel"));
     inputGain.setTargetValue(juce::Decibels::decibelsToGain(value("inGain")));
-    pitch.set((int) value("pitch"), (int) value("model") == vnd::bassGrind);
+    pitch.set((int) value("pitch"), isBass());
     const bool tuning = tunerOn;
     float peakIn = 0;
     for (int i = 0; i < numSamples; ++i)
@@ -371,10 +456,10 @@ void VND_AMPSAudioProcessor::processChunk(float* const* out, int numOut, int num
     gateOpen = gate.isOpen();
 
     // Compressor pedal, both channels share one gain
-    compMix.setTargetValue(value("compOn"));
+    compMix.setTargetValue(value(bass ? "b_compOn" : "compOn"));
     if (compMix.isSmoothing() || compMix.getTargetValue() > 0.0f)
     {
-        compressor.set(value("compAmt"), value("compAtk"), value("compLvl"));
+        compressor.set(value(bass ? "b_compAmt" : "compAmt"), value(bass ? "b_compAtk" : "compAtk"), value(bass ? "b_compLvl" : "compLvl"));
         for (int i = 0; i < numSamples; ++i)
         {
             const float mix = compMix.getNextValue();
@@ -393,7 +478,8 @@ void VND_AMPSAudioProcessor::processChunk(float* const* out, int numOut, int num
         work.copyFrom(1, 0, work, 0, 0, numSamples);
 
     // Cabinet
-    cabMix.setTargetValue(value("cabOn") > 0.5f ? 1.0f : 0.0f);
+    const bool direct = bass && (int) value("b_cab") == 3 && value("cabSrc") < 0.5f;
+    cabMix.setTargetValue(value("cabOn") > 0.5f && ! direct ? 1.0f : 0.0f);
     for (int c = 0; c < 2; ++c) dry.copyFrom(c, 0, work, c, 0, numSamples);
     {
         auto block = juce::dsp::AudioBlock<float>(work).getSubBlock(0, (size_t) numSamples);
@@ -401,7 +487,7 @@ void VND_AMPSAudioProcessor::processChunk(float* const* out, int numOut, int num
     }
 
     // Mix section
-    const double lc = value("loCut"), hc = value("hiCut");
+    const double lc = value(bass ? "b_loCut" : "loCut"), hc = value(bass ? "b_hiCut" : "hiCut");
     const double k = 1.0 - std::exp(-numSamples / (0.02 * currentRate));
     const auto glide = [k](double& now, double target)
     {
@@ -414,8 +500,8 @@ void VND_AMPSAudioProcessor::processChunk(float* const* out, int numOut, int num
     if (glide(highCutNow, hc))
         for (auto& ch : highCut) { ch[0].lowPass(currentRate, highCutNow, 0.541); ch[1].lowPass(currentRate, highCutNow, 1.307); }
 
-    width.setTargetValue(value("width") * 0.008f);
-    const bool roomOn = value("roomOn") > 0.5f;
+    width.setTargetValue(value(bass ? "b_width" : "width") * 0.008f);
+    const bool roomOn = ! bass && value("roomOn") > 0.5f;
     const float roomAmount = value("roomMix") * 0.01f;
     roomMix.setTargetValue(roomOn ? 1.6f * roomAmount * std::sqrt(roomAmount) : 0.0f);
     reverb.set((int) value("roomType"), value("roomDecay"));
@@ -488,13 +574,20 @@ void VND_AMPSAudioProcessor::applyPreset(int index)
     const auto& preset = getPresets()[(size_t) index];
     currentPreset = index;
 
+    bool bassPreset = false;
+    for (const auto& [name, plain] : preset.values) { juce::ignoreUnused(plain); bassPreset = bassPreset || juce::String(name).startsWith("b_"); }
+    if (index > 0 && bassPreset != isBass()) return;
+    bassPreset = bassPreset || isBass();
+
     for (auto* p : getParameters())
     {
         auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p);
         if (ranged == nullptr) continue;
         const auto id = ranged->getParameterID();
         // Level matching belongs to the player's guitar and interface, not to the preset
-        if (id == "inGain" || id == "inMode" || id == "output" || id == "pitch" || id == "quality") continue;
+        if (id == "inGain" || id == "inMode" || id == "output" || id == "pitch" || id == "quality" || id == "side") continue;
+        const bool shared = id.startsWith("gate") || id.startsWith("mic");
+        if (! shared && id.startsWith("b_") != bassPreset) continue;
 
         float v = ranged->getDefaultValue();
         for (const auto& [name, plain] : preset.values)
@@ -572,6 +665,7 @@ void VND_AMPSAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
     auto state = parameters.copyState();
     state.setProperty("preset", currentPreset.load(), nullptr);
     state.setProperty("knobs", knobVersion, nullptr);
+    state.setProperty("sideChosen", sideChosen.load(), nullptr);
     {
         const juce::ScopedLock sl(irLock);
         if (! userIR.samples.empty())
@@ -594,6 +688,7 @@ void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInByt
 
     auto state = juce::ValueTree::fromXml(*xml);
     currentPreset = state.getProperty("preset", -1);
+    sideChosen = (bool) state.getProperty("sideChosen", true);      // older sessions are guitar sessions
     if ((int) state.getProperty("knobs", 1) < 2)
     {
         // The knob goes to where the amp distorts as much as it did

@@ -2,6 +2,7 @@
 
 #include <JuceHeader.h>
 #include "dsp/AmpModel.h"
+#include "dsp/BassRig.h"
 #include "dsp/Cabinet.h"
 #include "dsp/Dynamics.h"
 #include "dsp/Pitch.h"
@@ -66,6 +67,9 @@ public:
     std::atomic<bool> tunerOn { false };
     vnd::Tuner tuner;
     std::atomic<int> currentPreset { -1 };
+    /** False only for a plugin that was just added: its window asks GUITAR or BASS. */
+    std::atomic<bool> sideChosen { false };
+    bool isBass() const { return value("side") > 0.5f; }
 
     /** Loudest input to the output stage since the last call, for calibration. */
     double takePeakDrive() { return std::exchange(amps[0].circuit.peakDrive, 0.0); }
@@ -75,6 +79,7 @@ private:
     void timerCallback() override { updateCabinet(); updateLatency(); }
     float value(const char* id) const { return parameters.getRawParameterValue(id)->load(); }
     vnd::AmpSettings readAmpSettings() const;
+    vnd::BassSettings readBassSettings() const;
     void processChunk(float* const* out, int numOut, int numSamples);
     void processAmp(int numAmpChannels, int numSamples);
 
@@ -89,6 +94,9 @@ private:
     vnd::Compressor compressor;
     vnd::RoomReverb reverb;
     int modelNow = -1, distTypeNow = 0, valveNow = 0;
+    vnd::BassChannel basses[2];
+    vnd::BassSettings bassNow;
+    int sideNow = 0, bassModelNow = 0, bassValveNow = 0;
     double modelFade = 1.0;
     std::unique_ptr<juce::dsp::Oversampling<float>> oversampling[2];   // x4, x8
     int qualityNow = 1;

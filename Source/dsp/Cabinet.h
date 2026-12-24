@@ -34,6 +34,7 @@ inline void normaliseIR(std::vector<float>& ir, double fs)
 
 constexpr int numStyleCabs = 7;       // cabinets 0..6 are the VND style, then every V brand as 2x12 and 4x12
 constexpr int numCabs = numStyleCabs + 2 * speakers::numBrands;
+constexpr int oneFifteen = 100, eightTen = 101, fourTen = 102;       // the bass cabinets, outside the guitar's list
 
 /** Builds a speaker cabinet + microphone impulse response from filters.
     These are modelled approximations, not recordings of real cabinets. */
@@ -82,9 +83,18 @@ inline std::vector<float> makeCabinetIR(const CabSettings& s, double fs)
         return ir;
     }
 
-    const int number = std::clamp(s.cab, 0, numCabs - 1);
+    // The bass cabinets: one 15, eight 10s, four 10s with a horn
+    static const Cab bassCabs[]
+    {
+        { 34, 1.10, { { 60, 1.0, 4.0 }, { 250, 1.0, -1.0 }, { 700, 1.0, 1.0 }, { 1600, 1.2, 0.5 }, { 3000, 2.0, -4.0 } }, 2900, 0.70, 0.90, 0.12 },
+        { 40, 0.90, { { 80, 0.8, 4.0 }, { 300, 1.0, -2.0 }, { 800, 1.0, 1.0 }, { 2000, 1.2, 0.5 }, { 3300, 2.5, -3.0 } }, 3800, 0.72, 0.70, 0.10 },
+        { 38, 0.90, { { 68, 0.9, 3.5 }, { 400, 0.8, -2.5 }, { 1200, 1.0, 0.5 }, { 2800, 1.2, 1.0 }, { 5500, 1.0, 0.0 } }, 6000, 0.70, 0.75, 0.08 },
+    };
+    const bool bassCab = s.cab >= oneFifteen;
+    const double micVoice = bassCab ? 0.35 : 1.0;        // the guitar's presence bumps, mostly taken back
+    const int number = bassCab ? 4 : std::clamp(s.cab, 0, numCabs - 1);
     const bool series = number >= numStyleCabs;
-    const auto& cab = cabs[series ? 0 : number];
+    const auto& cab = bassCab ? bassCabs[std::min(s.cab - oneFifteen, 2)] : cabs[series ? 0 : number];
     const auto& mic = mics[std::clamp(s.mic, 0, 3)];
     const double pos = s.position / 100.0, dist = s.distance / 100.0;
 
@@ -108,13 +118,13 @@ inline std::vector<float> makeCabinetIR(const CabSettings& s, double fs)
             seed = seed * 1664525u + 1013904223u;
             const double r2 = (seed >> 16) / 65535.0;
             const double f = 550.0 * std::pow(6500.0 / 550.0, (k + r1) / 16.0);
-            add([&](Biquad& b) { b.peak(fs, f, 5.0 + 5.0 * r2, ((k & 1) ? -1 : 1) * (0.8 + 1.8 * r2)); });
+            add([&](Biquad& b) { b.peak(fs, f, 5.0 + 5.0 * r2, ((k & 1) ? -1 : 1) * (0.8 + 1.8 * r2) * (bassCab ? 0.35 : 1.0)); });
         }
     }
 
-    add([&](Biquad& b) { b.lowShelf(fs, 160, mic.lowDb + 2.0 - 6.0 * dist); });       // proximity effect
-    add([&](Biquad& b) { b.peak(fs, mic.peak.f, mic.peak.q, mic.peak.db); });
-    add([&](Biquad& b) { b.highShelf(fs, 6500, mic.topDb); });
+    add([&](Biquad& b) { b.lowShelf(fs, 160, (bassCab ? 2.0 : mic.lowDb) + 2.0 - 6.0 * dist); });       // proximity effect
+    add([&](Biquad& b) { b.peak(fs, mic.peak.f, mic.peak.q, mic.peak.db * micVoice); });
+    add([&](Biquad& b) { b.highShelf(fs, 6500, mic.topDb * micVoice); });
     add([&](Biquad& b) { b.highShelf(fs, 2600, 1.0 - 7.0 * pos); });                  // cap to cone edge
     add([&](Biquad& b) { b.peak(fs, 350, 0.7, 1.5 * pos); });
 

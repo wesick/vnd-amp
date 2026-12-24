@@ -31,13 +31,25 @@ public:
 
     bool isUsingIR() const { return usingIR; }
 
+    /** The bass side has three cabinets of its own, or none (DI). */
+    void setBass(bool on)
+    {
+        bass = on;
+        vCabs.setButtonText(bass ? "BASS CABS" : "V CABS");
+        styleCabs.setVisible(! bass);
+        shown.fill(-1);
+        refresh();
+        updateKeys();
+        repaint();
+    }
+
     /** Called for every frame: follows the host, presets and the knobs beside the display. */
     void refresh()
     {
         const auto name = processor.getUserIRName();
-        const std::array<float, 6> now { get("cabSrc"), get("cabType"), get("micType"), get("micPos"), get("micDist"), get("cabOn") };
+        const std::array<float, 6> now { get("cabSrc"), get(bass ? "b_cab" : "cabType"), get("micType"), get("micPos"), get("micDist"), get("cabOn") };
         if (now == shown && name == irName) return;
-        if ((int) now[1] != (int) shown[1])     // another cabinet: show the page it is on
+        if (! bass && (int) now[1] != (int) shown[1])     // another cabinet: show the page it is on
         {
             const int cab = (int) now[1] - vnd::numStyleCabs;
             page = cab >= 0 ? 0 : 1;
@@ -85,7 +97,8 @@ public:
             return;
         }
         const int cab = (int) get("cabType");
-        list(g, cabList, names[page], page == 1 ? styleRow(cab) : cab < vnd::numStyleCabs ? -1 : (cab - vnd::numStyleCabs) / 2, rows());
+        if (bass) list(g, cabList, { "8 x 10", "4 x 10", "1 x 15", "DI (no cabinet)" }, (int) get("b_cab"), 7);
+        else list(g, cabList, names[page], page == 1 ? styleRow(cab) : cab < vnd::numStyleCabs ? -1 : (cab - vnd::numStyleCabs) / 2, rows());
         list(g, micList, mics, (int) get("micType"), 7);
         drawPad(g);
     }
@@ -99,7 +112,8 @@ public:
     void mouseDown(const juce::MouseEvent& e) override
     {
         if (usingIR) return;
-        if (cabList.contains(e.getPosition())) 
+        if (bass && cabList.contains(e.getPosition())) pick("b_cab", 4, (e.y - cabList.getY()) / (cabList.getHeight() / 7));
+        else if (cabList.contains(e.getPosition()))
         {
             const int i = (e.y - cabList.getY()) / (cabList.getHeight() / rows());
             if (i >= 0 && i < names[page].size()) set("cabType", page == 1 ? styleIds[(size_t) i] : vnd::numStyleCabs + 2 * i + size);
@@ -149,10 +163,10 @@ private:
 
     void updateKeys()
     {
-        vCabs.setToggleState(! usingIR && page == 0, juce::dontSendNotification);
+        vCabs.setToggleState(! usingIR && (bass || page == 0), juce::dontSendNotification);
         styleCabs.setToggleState(! usingIR && page == 1, juce::dontSendNotification);
         userIR.setToggleState(usingIR, juce::dontSendNotification);
-        for (int i = 0; i < 2; ++i) { sizes[i].setVisible(! usingIR && page == 0); sizes[i].setToggleState(i == size, juce::dontSendNotification); }
+        for (int i = 0; i < 2; ++i) { sizes[i].setVisible(! bass && ! usingIR && page == 0); sizes[i].setToggleState(i == size, juce::dontSendNotification); }
     }
 
     void browse(int newPage) { page = newPage; if (usingIR) set("cabSrc", 0); updateKeys(); repaint(); }
@@ -247,6 +261,7 @@ private:
     juce::TextButton sizes[2] { juce::TextButton("2x12"), juce::TextButton("4x12") };
     juce::StringArray names[2], mics;     // V cabinets by brand, VND style
     int page = 0, size = 1;
+    bool bass = false;
     juce::Rectangle<int> cabList, micList, pad;
     std::unique_ptr<juce::FileChooser> chooser;
     std::array<float, 6> shown { -1, -1, -1, -1, -1, -1 };

@@ -42,7 +42,18 @@ constant Look LOOKS[13]
     { {.014, .014, .015}, {.460, .470, .490}, {.012, .012, .014}, .30, {1, .20, .040}, {6.1, -12.4}, .38, {.15, .45, 1.0}, 0.80f }, // vesa: black and chrome
     { {.026, .015, .034}, {.036, .032, .042}, {.720, .700, .690}, .08, {1, .29, .05}, {0, 0}, .19, {1.0, .26, .03}, 0 },             // voldano: aubergine, orange
 };
+#ifdef BASSAMP
+constant Look BASSLOOKS[4]
+{
+    { {.012, .012, .0125}, {.460, .470, .490}, {.012, .012, .014}, .28, {1, .30, .05}, {0, 0}, .19, {1.0, .20, .015}, 0 },   // voom: black and silver
+    { {.020, .045, .060}, {.450, .415, .350}, {.014, .013, .012}, .20, {1, .40, .11}, {0, 0}, .19, {1.0, .62, .16}, 0 },     // velvet: deep blue and cream
+    { {.050, .010, .010}, {.017, .017, .018}, {.720, .700, .670}, .06, {1, .34, .08}, {0, 0}, .19, {1.0, .06, .03}, 0 },     // vunk: oxblood and black
+    { {.012, .016, .014}, {.022, .026, .024}, {.560, .720, .600}, .08, {.20, .95, .45}, {0, 0}, .19, {.08, 1.0, .35}, 0 },   // vault: black and green
+};
+#define LOOK BASSLOOKS[BASSAMP]
+#else
 #define LOOK LOOKS[VARIANT]
+#endif
 
 // The studio series: hexagonal mesh, a row of tubes in the middle, a plain plaque, and a wooden room of its own
 #define STUDIO (VARIANT == 7 || VARIANT == 9 || VARIANT == 10 || VARIANT == 12)
@@ -53,13 +64,23 @@ constant Room ROOM { {.95, .66, .32}, {.046, .027, .014}, {.150, .094, .049}, {1
     { { {-7.5, 3.15, -6.2}, float3(1, .72, .42) * 15, .22 }, { {-5.9, 3.75, -7.0}, float3(1, .72, .42) * 11, .18 }, { {7.3, 3.45, -6.4}, float3(1, .72, .42) * 15, .22 }, { {1.0, 1.4, -4.6}, float3(.72, .84, 1.0) * 34, .0 } }, 0, {0, 0, 0} };
 #elif VARIANT == 9    // varshal: walnut, tungsten pendant, a sunburst guitar in the corner
 constant Room ROOM { {.93, .60, .22}, {.060, .028, .012}, {.225, .108, .044}, {1.8, 1.35, 1.0}, 1.15, 1.2, {.74, .68, .58}, {.42, .36, .32}, {1.0, .82, .60}, .22, 2,
-    { { {-7.05, 3.32, -5.4}, float3(1, .60, .26) * 64, .27 }, { {4.6, 1.5, -5.2}, float3(1, .50, .18) * 34, .0 } }, 8.55, {.150, .050, .012} };
+    { { {-7.05, 3.32, -5.4}, float3(1, .60, .26) * 64, .27 }, { {4.6, 1.5, -5.2}, float3(1, .50, .18) * 34, .0 } }, 
+#ifdef BASSAMP
+    0, {0, 0, 0} };
+#else
+    8.55, {.150, .050, .012} };
+#endif
 #elif VARIANT == 10   // veavy: charred black boards, orange light from behind the amp
 constant Room ROOM { {.95, .27, .035}, {.010, .009, .009}, {.082, .069, .062}, {.85, .75, .70}, .85, 1.7, {.50, .52, .56}, {.50, .56, .66}, {.85, .90, 1.0}, .16, 2,
     { { {-3.6, 1.3, -5.6}, float3(1, .25, .035) * 125, .0 }, { {4.4, 1.5, -5.6}, float3(1, .20, .025) * 95, .0 } }, 0, {0, 0, 0} };
 #else                 // voldano: red mahogany, violet wash on one side, an amber pendant on the other
 constant Room ROOM { {.95, .31, .05}, {.050, .014, .010}, {.210, .068, .042}, {1.3, .8, .75}, 1.75, .9, {.54, .50, .54}, {.50, .42, .72}, {.95, .85, .95}, .18, 3,
-    { { {7.00, 3.32, -5.4}, float3(1, .50, .17) * 60, .27 }, { {-5.8, 1.6, -5.4}, float3(.34, .14, .95) * 40, .0 }, { {.6, 1.8, -5.2}, float3(.42, .14, .60) * 14, .0 } }, -8.65, {.020, .016, .024} };
+    { { {7.00, 3.32, -5.4}, float3(1, .50, .17) * 60, .27 }, { {-5.8, 1.6, -5.4}, float3(.34, .14, .95) * 40, .0 }, { {.6, 1.8, -5.2}, float3(.42, .14, .60) * 14, .0 } }, 
+#ifdef BASSAMP
+    0, {0, 0, 0} };
+#else
+    -8.65, {.020, .016, .024} };
+#endif
 #endif
 
 static float box(float3 p, float3 b, float r) { float3 q = abs(p) - b + r; return length(max(q, 0)) + min(max(q.x, max(q.y, q.z)), 0.0f) - r; }
@@ -215,6 +236,44 @@ static Hit mapPedals(float3 p, float angle)
     add(h, box(float3(q.x, ry, q.z), float3(6.1, .34, .07), .03), BLACKMETAL);
     add(h, box(p - float3(0, -2.80, -.42), float3(6.0, .10, .55), .05), RUBBER);
 
+#ifdef BASSAMP
+    {
+        bool rack = p.y > .34;
+        float2 centre = rack ? float2(0, 1.40) : float2(0, -1.02), half_ = rack ? float2(5.85, .92) : float2(4.45, 1.34);
+        q = p - float3(centre, 0);
+        add(h, box(q - float3(0, 0, .18), float3(half_, .46), rack ? .05 : .13), PEDAL);
+        add(h, box(q - float3(0, 0, .640), float3(half_ - .085, .014), .008), PEDALPLATE);
+        add(h, length(float2(abs(box2(q.xy, half_ - .075, .05)), q.z - .648)) - .017, ACCENT);
+        float3 f = q - float3(0, 0, .64);
+        if (rack)
+        {
+            // a 19 inch unit: ears with two slotted bolts each side, eight knobs in a line, a button and a lamp
+            screw(h, float3(abs(q.x) - 5.52, abs(q.y) - .55, q.z - .64), p.x * 4 + p.y);
+            add(h, box(float3(abs(f.x) - 5.22, f.y, f.z), float3(.012, .80, .02), .004), BLACKMETAL);
+            for (int k = 0; k < 8; ++k) knob(h, f - float3(-2.95 + .96 * k, .10, 0), .30);
+            float3 s = f - float3(4.62, .18, 0);
+            add(h, cylZ(s, .17, .05, .02), STEEL);
+            add(h, cylZ(s - float3(0, 0, .09), .11, .07, .03), STEEL);
+            float3 l = f - float3(4.62, -.38, 0);
+            add(h, max(cylZ(l, .10, .035, .012), -(length(l.xy) - .072)), STEEL);
+            add(h, length(l * float3(1, 1, .8)) - .068, LENS);
+        }
+        else
+        {
+            screw(h, float3(abs(q.x) - 4.20, abs(q.y) - 1.10, q.z - .64), p.x * 4 + p.y);
+            for (int k = 0; k < 7; ++k) knob(h, p - float3(-3.3 + 1.1 * k, -.78, .64), .31);
+            float3 s = p - float3(0, -1.90, .64);
+            float hexagon = max(abs(s.x) * .866 + abs(s.y) * .5, abs(s.y)) - .25;
+            add(h, max(hexagon, abs(s.z) - .06), STEEL);
+            add(h, cylZ(s, .19, .13, .02), STEEL);
+            add(h, cylZ(s - float3(0, 0, .16), .165, .14, .05), STEEL);
+            float3 l = p - float3(1.1, -1.90, .64);
+            add(h, max(cylZ(l, .10, .035, .012), -(length(l.xy) - .072)), STEEL);
+            add(h, length(l * float3(1, 1, .8)) - .068, LENS);
+        }
+        return h;
+    }
+#endif
     int i = int(clamp(round(p.x / 2.9 + 1.5), 0.0f, 3.0f));
     q = p - float3(PEDALX[i], -.10, 0);
     add(h, box(q - float3(0, 0, .18), float3(1.27, 2.22, .46), .13), PEDAL);
@@ -608,7 +667,11 @@ kernel void render(texture2d<float, access::read_write> acc [[texture(0)]], text
         {
             float fine = fbm(float2(p.x * 1.1, p.y * 210)) - .5, cloud = fbm(p.xy * float2(.7, 1.6) + 3) - .5;
             const float3 anodised[4] { {.013, .027, .050}, {.012, .032, .019}, {.066, .009, .008}, {.032, .030, .028} };
+#ifdef BASSAMP
+            const float3 dye = p.y > .34 ? float3(.010, .010, .011) : float3(.018, .020, .022);
+#else
             const float3 dye = anodised[int(clamp(round(p.x / 2.9 + 1.5), 0.0f, 3.0f))];
+#endif
             M.spec = .10 * mix(float3(1), dye / max(dye.r, max(dye.g, dye.b)), .75);
             M.base = dye * (1 + .16 * fine + .14 * cloud); M.ax = .18 + .05 * cloud; M.ay = .36 + .08 * cloud; n = normalize(n + float3(0, fine * .05, 0));
             if (rnd(r) < print2.sample(smp, float2((p.x + 6) / 12, (2.4 - p.y) / 4.8)).r * .96) { M.ax = M.ay = .45; M.base = mix(float3(.74, .72, .68), ROOM.accent, .18); M.spec = .04; }

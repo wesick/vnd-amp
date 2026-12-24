@@ -29,7 +29,8 @@ static std::vector<uint8_t> makeFrontPrint(int variant)
         CTLineRef line = CTLineCreateWithAttributedString((CFAttributedStringRef) a);
         CGContextSetTextPosition(c, x - (CTLineGetTypographicBounds(line, nullptr, nullptr, nullptr) - size * .16) / 2, y); CTLineDraw(line, c); CFRelease(line);
     };
-    NSArray* names = @[ @"GAIN", variant == 4 ? @"BLEND" : @"TIGHT", @"BASS", @"MID", @"TREBLE", @"PRESENCE", @"DEPTH", @"MASTER" ];
+    const bool bass = variant >= 13;
+    NSArray* names = bass ? @[ @"GAIN", @"BLEND", @"BASS", @"LO MID", @"HI MID", @"TREBLE", @"DRIVE", @"MASTER" ] : @[ @"GAIN", variant == 4 ? @"BLEND" : @"TIGHT", @"BASS", @"MID", @"TREBLE", @"PRESENCE", @"DEPTH", @"MASTER" ];
     for (int i = 0; i < 8; ++i)
     {
         const double x = (i - 3.5) * 1.10 - .12, y = -1.10;
@@ -42,7 +43,9 @@ static std::vector<uint8_t> makeFrontPrint(int variant)
     }
     // The V series has its name on the plate, above the input
     NSArray* series = @[ @"CLEAN", @"VRUNCH", @"VARSHAL", @"VEAVY", @"VESA", @"VOLDANO" ];
-    if (variant >= 7) text(series[variant - 7], -4.86, -.665, .172);
+    NSArray* low = @[ @"CRYSTAL CLARITY", @"PICKER", @"GROWL", @"GRIT N SMASH" ];
+    if (bass) text(low[variant - 13], -4.78, -.625, .128);
+    else if (variant >= 7) text(series[variant - 7], -4.86, -.665, .172);
     text(@"INPUT", -5.02, -1.80, .128); text(@"POWER", 4.85, -1.80, .128);
     CGContextRelease(c); CGColorSpaceRelease(gray);
     return px;
@@ -50,7 +53,7 @@ static std::vector<uint8_t> makeFrontPrint(int variant)
 
 // Back panel (scene 0) or pedals (scene 1): x -6..6, y 2.4..-2.4
 static const int QW = 6000, QH = 2400;
-static std::vector<uint8_t> makeSecondPrint(int scene)
+static std::vector<uint8_t> makeSecondPrint(int scene, bool bass)
 {
     std::vector<uint8_t> px(QW * QH, 0);
     CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
@@ -78,6 +81,15 @@ static std::vector<uint8_t> makeSecondPrint(int scene)
         knob(@"MIC POSITION", 2.72, 1.42, .31); knob(@"MIC DISTANCE", 4.42, 1.42, .31);
         knob(@"LOW CUT", 2.72, .10, .31); knob(@"HIGH CUT", 4.42, .10, .31);
         knob(@"WIDTH", 2.72, -1.22, .31); text(@"CABINET", 4.42, -1.96, .125);
+    }
+    else if (bass)
+    {
+        text(@"V-AMP 1000", -4.35, 1.62, .19, .12); text(@"BASS PREAMP", -4.35, 1.20, .10, .12);
+        NSArray* rack = @[ @"PRE-AMP", @"BUZZ", @"PUNCH", @"CRUNCH", @"DRIVE", @"LOW", @"HIGH", @"LEVEL" ];
+        for (int i = 0; i < 8; ++i) knob(rack[i], -2.95 + .96 * i, 1.50, .30);
+        NSArray* dark = @[ @"LEVEL", @"BLEND", @"DRIVE", @"LOW", @"LO MIDS", @"HI MIDS", @"TREBLE" ];
+        for (int i = 0; i < 7; ++i) knob(dark[i], -3.3 + 1.1 * i, -.78, .31);
+        text(@"DARK V", 0, -.05, .22, .14);
     }
     else
     {
@@ -191,16 +203,19 @@ int main(int argc, char** argv)
         @autoreleasepool
         {
             auto& pipe = pipes[scene * 100 + variant];
+            static const int room[4] = { 10, 9, 7, 12 };
             if (! pipe)
             {
-                NSString* code = [NSString stringWithFormat:@"#define SCENE %d\n#define VARIANT %d\n%@", scene, variant, src];
+                NSString* code = variant >= 13 ? [NSString stringWithFormat:@"#define SCENE %d\n#define VARIANT %d\n#define BASSAMP %d\n%@", scene, room[variant - 13], variant - 13, src]
+                                              : [NSString stringWithFormat:@"#define SCENE %d\n#define VARIANT %d\n%@", scene, variant, src];
                 id<MTLLibrary> lib = [dev newLibraryWithSource:code options:nil error:&err];
                 if (! lib) { NSLog(@"%@", err); return 1; }
                 pipe = [dev newComputePipelineStateWithFunction:[lib newFunctionWithName:@"render"] error:&err];
                 if (! pipe) { NSLog(@"%@", err); return 1; }
             }
             if (! fronts[variant]) { const auto p = makeFrontPrint(variant); fronts[variant] = texture(MTLPixelFormatR8Unorm, PW, PH, p.data(), PW); }
-            if (! seconds[scene]) { const auto p = makeSecondPrint(scene); seconds[scene] = texture(MTLPixelFormatR8Unorm, QW, QH, p.data(), QW); }
+            const int sk = scene * 2 + (variant >= 13);
+            if (! seconds[sk]) { const auto p = makeSecondPrint(scene, variant >= 13); seconds[sk] = texture(MTLPixelFormatR8Unorm, QW, QH, p.data(), QW); }
 
             MTLTextureDescriptor* td = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA32Float width:W height:H mipmapped:NO];
             td.usage = MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite; td.storageMode = MTLStorageModeShared;
@@ -214,7 +229,7 @@ int main(int argc, char** argv)
                 id<MTLCommandBuffer> cb = [queue commandBuffer];
                 id<MTLComputeCommandEncoder> e = [cb computeCommandEncoder];
                 [e setComputePipelineState:pipe]; [e setTexture:acc atIndex:0]; [e setTexture:fronts[variant] atIndex:1];
-                [e setTexture:badges[variant == 7 || variant == 9 || variant == 10 || variant == 12] atIndex:2]; [e setTexture:seconds[scene] atIndex:3]; [e setBytes:&p length:sizeof p atIndex:0];
+                [e setTexture:badges[variant >= 13 || variant == 7 || variant == 9 || variant == 10 || variant == 12] atIndex:2]; [e setTexture:seconds[sk] atIndex:3]; [e setBytes:&p length:sizeof p atIndex:0];
                 [e dispatchThreads:MTLSizeMake(W, H, 1) threadsPerThreadgroup:MTLSizeMake(8, 8, 1)];
                 [e endEncoding]; [cb commit];
                 if (s % 4 == 3 || s == N - 1) { [cb waitUntilCompleted]; if (cb.error) { NSLog(@"%@", cb.error); return 1; } }

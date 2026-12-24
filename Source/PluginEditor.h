@@ -4,6 +4,7 @@
 #include "gui/AmpList.h"
 #include "gui/Controls.h"
 #include "gui/Screens.h"
+#include "gui/BassParts.h"
 
 /** Everything is laid out once at 1540 x 780 and scaled with the window. */
 class MainPanel : public juce::Component,
@@ -23,6 +24,9 @@ public:
     /** Turns the amp to stage::front, stage::back or stage::pedals. */
     void turnTo(int view);
     void showTuner(bool);
+    /** The guitar window, or the wider bass window with its cabinet column. */
+    int widthNow() const { return designWidth + (bass ? CabColumn::width : 0); }
+    std::function<void()> onWidthChange;
     /** One picture of the animation; the time is in seconds. */
     void animate(double now);
 
@@ -37,14 +41,27 @@ private:
     void showUpdate();
     void stepPreset(int by);
     void chooseAmp(int newModel);
+    void showSide(bool bassSide);
+    void chooseSide(int side);
+    void showPage(int which, float alpha);
+    void fillPresets();
+    void makeBassControls();
 
     VND_AMPSAudioProcessor& processor;
     Look look;
     stage::Stage picture;
-    Page pages[stage::numViews];
+    Page pages[2][stage::numViews];       // guitar, bass
     CabScreen cabScreen;
     TunerScreen tunerScreen;
     AmpList ampList;
+    CabColumn cabColumn;
+    StartScreen startScreen;
+    juce::TextButton guitarKey { "GUITAR" }, bassKey { "BASS" };
+    juce::ToggleButton compOn { "COMPRESSOR" }, bassValveOn { "VALVE POWER" };
+    APVTS::ButtonAttachment compLink, bassValveLink;
+    juce::OwnedArray<juce::TextButton> bassValveKeys;
+    std::vector<juce::Component*> guitarTools, bassTools;
+    bool bass = false;
     ValueTag tag;
 
     juce::OwnedArray<PhotoKnob> knobs;
@@ -52,7 +69,7 @@ private:
     juce::OwnedArray<juce::ComboBox> combos;
     juce::OwnedArray<APVTS::ComboBoxAttachment> comboLinks;
     juce::OwnedArray<juce::TextButton> viewTabs, qualityKeys, valveKeys;
-    PhotoKnob *micPos = nullptr, *micDist = nullptr;
+    PhotoKnob *micPos[2] {}, *micDist[2] {};
     juce::Image toolKnob;
 
     juce::TextButton updateKey;
@@ -66,7 +83,7 @@ private:
     juce::ToggleButton gateOn { "NOISE GATE" }, palmOn { "PALM MUTE" }, valveOn { "VALVE POWER" };
     APVTS::ButtonAttachment gateLink, palmLink, valveLink;
     juce::TextButton pitchDown { "-" }, pitchUp { "+" }, tunerKey { "TUNE" };
-    struct ToolLabel { juce::String text; juce::Rectangle<int> area; };
+    struct ToolLabel { juce::String text; juce::Rectangle<int> area; int side = -1; };     // -1: both
     std::vector<ToolLabel> toolLabels, toolTitles;
     std::vector<int> dividers;
 

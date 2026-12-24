@@ -27,7 +27,7 @@ inline juce::Rectangle<float> project(double x, double y, double z, double halfW
 }
 
 /** The studio series stands in a wooden room of its own, so it also has its own pictures of the pedals. */
-inline juce::String deck(int model) { return model == 7 || model == 9 || model == 10 || model == 12 ? juce::String(model) : juce::String(); }
+inline juce::String deck(int model) { return model >= 13 ? juce::String("13") : model == 7 || model == 9 || model == 10 || model == 12 ? juce::String(model) : juce::String(); }
 
 inline juce::String deckAngle(int model, int angle) { const auto d = deck(model); return (d.isEmpty() ? d : d + "_") + juce::String(angle); }
 

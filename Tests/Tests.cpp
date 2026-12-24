@@ -927,7 +927,8 @@ static void testUpdate()
 static void testNoBass(VND_AMPSAudioProcessor& p)
 {
     std::cout << "Bass removed: older sessions\n";
-    check(! VND_AMPSAudioProcessor::getPresetNames().joinIntoString("|").contains("Bass"), "no bass preset left");
+    const auto names = VND_AMPSAudioProcessor::getPresetNames();
+    check(names.indexOf("Bass - Crystal Clarity") == names.size() - 4, "the new bass presets come after all the guitar ones");
     const auto reopen = [&p](int model, int preset)
     {
         p.applyPreset(0); set(p, "model", (float) model); p.currentPreset = preset;
@@ -944,6 +945,157 @@ static void testNoBass(VND_AMPSAudioProcessor& p)
 }
 
 /** Where aliasing comes from: the 3.1 kHz test with one thing changed at a time. */
+static void testBass(VND_AMPSAudioProcessor& p)
+{
+    std::cout << "Bass\n";
+    std::vector<float> line((size_t) (2.0 * fs));
+    int n = 0;
+    for (double f : { 41.2, 55.0, 73.4, 98.0 }) pluck(line, 0.5 * n++, f, 0.5, 3, 0.6, 0.2);
+    const auto level = [](const Buffer& b) { return db(b.getRMSLevel(0, 0, b.getNumSamples())); };
+    const auto apart = [](const Buffer& a, const Buffer& b)
+    {
+        double d = 0, r = 0;
+        for (int i = 0; i < a.getNumSamples(); ++i)
+        {
+            const double x = a.getSample(0, i), y = b.getSample(0, i);
+            d += (x - y) * (x - y); r += x * x;
+        }
+        return std::sqrt(d / std::max(r, 1.0e-20));
+    };
+    // How much of a single low note comes out as something else than that note
+    const auto dirt = [&p]
+    {
+        const auto out = render(p, sine(196, 0.2, 1.0));
+        const int from = (int) (0.5 * fs), count = (int) (0.4 * fs);
+        double total = 0, c = 0, s = 0, mean = 0;
+        for (int i = 0; i < count; ++i) mean += out.getSample(0, from + i) / (double) count;
+        for (int i = 0; i < count; ++i)
+        {
+            const double y = out.getSample(0, from + i) - mean, w = 2 * vnd::pi * 196 * i / fs;
+            total += y * y; c += y * std::cos(w); s += y * std::sin(w);
+        }
+        return std::sqrt(std::max(0.0, total - 2 * (c * c + s * s) / count) / std::max(total, 1.0e-20));
+    };
+    set(p, "side", 1); set(p, "gateOn", 0);
+    double last = 0;
+    bool rising = true;
+    for (int m = 0; m < 4; ++m)
+    {
+        set(p, "b_model", (float) m);
+        const auto out = render(p, line);
+        const double d = dirt();
+        const double peak = db(out.getMagnitude(0, out.getNumSamples()));
+        check(level(out) > -30 && level(out) < -6 && peak <= 0.01,
+              "bass amp " + juce::String(m) + ": RMS " + juce::String(level(out), 1) + " dB, peak " + juce::String(peak, 1) + " dB, dirt " + juce::String(100 * d, 1) + " %");
+        rising = rising && d > last;
+        last = d;
+    }
+    check(rising, "each bass amp is dirtier than the one before");
+
+    for (const char* id : { "b_gain", "b_blend", "b_bass", "b_loMid", "b_hiMid", "b_treble", "b_drive", "b_master",
+                            "b_darkLevel", "b_darkBlend", "b_darkDrive", "b_darkLow", "b_darkLoMid", "b_darkHiMid", "b_darkTreble",
+                            "b_prePre", "b_preBuzz", "b_prePunch", "b_preCrunch", "b_preDrive", "b_preLow", "b_preHigh", "b_preLevel" })
+    {
+        const juce::String name(id);
+        set(p, "b_model", 2);
+        set(p, "b_darkOn", name.startsWith("b_dark") ? 1.0f : 0.0f);
+        set(p, "b_preOn", name.startsWith("b_pre") ? 1.0f : 0.0f);
+        const float home = p.parameters.getRawParameterValue(id)->load();
+        double before = 0, biggest = 0, first = 0;
+        for (int k = 0; k <= 10; ++k)
+        {
+            set(p, id, (float) k);
+            const auto out = render(p, line);
+            const double now = level(out);
+            if (k > 0) biggest = std::max(biggest, std::abs(now - before));
+            else first = now;
+            before = now;
+        }
+        check(biggest < 3.0, name + ": each step changes the level by at most " + juce::String(biggest, 2) + " dB (0 to 10: " + juce::String(before - first, 1) + " dB)");
+        set(p, id, home);
+    }
+
+    set(p, "b_darkOn", 0); set(p, "b_preOn", 0); set(p, "b_model", 1);
+    for (const char* id : { "b_bass", "b_darkLow", "b_preLow" })
+    {
+        set(p, "b_darkOn", juce::String(id) == "b_darkLow" ? 1.0f : 0.0f);
+        set(p, "b_preOn", juce::String(id) == "b_preLow" ? 1.0f : 0.0f);
+        set(p, id, 0);
+        const double cut = level(render(p, sine(60, 0.02, 1.0)));
+        set(p, id, 10);
+        const double boost = level(render(p, sine(60, 0.02, 1.0)));
+        check(boost - cut > 8, juce::String(id) + " moves a low note by " + juce::String(boost - cut, 1) + " dB");
+        set(p, id, 5);
+    }
+    set(p, "b_darkOn", 0); set(p, "b_preOn", 0);
+    const auto plain = render(p, line);
+    const auto changes = [&](const char* id, float v, const juce::String& what)
+    {
+        const float home = p.parameters.getRawParameterValue(id)->load();
+        set(p, id, v);
+        const double d = apart(plain, render(p, line));
+        check(d > 0.03, what + " changes the sound (" + juce::String(d, 2) + ")");
+        set(p, id, home);
+    };
+    changes("b_darkOn", 1, "DARK V");
+    changes("b_preOn", 1, "V-AMP 1000");
+    changes("b_compOn", 1, "The compressor");
+    changes("b_valve", 2, "KT88");
+    changes("b_valve", 3, "6L6");
+    changes("b_cab", 1, "4x10");
+    changes("b_cab", 2, "1x15");
+    changes("b_cab", 3, "DI");
+
+    // Turning up the dirt must not take the bottom of the bass away
+    const auto bottom = [](const Buffer& b)
+    {
+        vnd::Biquad a, c;
+        a.lowPass(fs, 100, 0.541); c.lowPass(fs, 100, 1.307);
+        double sum = 0;
+        for (int i = 0; i < b.getNumSamples(); ++i) { const double y = c.process(a.process(b.getSample(0, i))); sum += y * y; }
+        return db(std::sqrt(sum / b.getNumSamples()));
+    };
+    struct Dirt { const char* knob; const char* on; int amp; };
+    for (const auto& d : { Dirt { "b_drive", "", 0 }, { "b_drive", "", 1 }, { "b_drive", "", 2 }, { "b_drive", "", 3 },
+                           Dirt { "b_darkDrive", "b_darkOn", 1 }, { "b_preDrive", "b_preOn", 1 }, { "b_prePre", "b_preOn", 1 } })
+    {
+        const bool pedal = juce::String(d.on).isNotEmpty();
+        set(p, "b_model", (float) d.amp);
+        if (pedal) set(p, d.on, 0);
+        const auto without = render(p, line);
+        if (pedal) set(p, d.on, 1);
+        const float home = p.parameters.getRawParameterValue(d.knob)->load();
+        double lo = 1.0e9, hi = -1.0e9;
+        for (float k : { 0.0f, 5.0f, 10.0f })
+        {
+            set(p, d.knob, k);
+            const auto out = render(p, line);
+            const double lows = bottom(out) - bottom(without);
+            lo = std::min(lo, lows); hi = std::max(hi, lows);
+        }
+        check(! pedal || (lo > -2.5 && hi < 4.0), juce::String(d.knob) + " on amp " + juce::String(d.amp) + ": lows " + juce::String(lo, 1) + " .. " + juce::String(hi, 1) + " dB");
+        check(hi - lo < 2.5, juce::String(d.knob) + " on amp " + juce::String(d.amp) + ": the knob moves the lows by " + juce::String(hi - lo, 1) + " dB");
+        set(p, d.knob, home);
+        if (pedal) set(p, d.on, 0);
+    }
+    set(p, "b_model", 1);
+
+    // The guitar's knobs stay out of the bass, and a preset stays on its own side
+    set(p, "gain", 10); set(p, "odOn", 1); set(p, "roomOn", 1);
+    check(apart(plain, render(p, line)) < 1.0e-6, "guitar knobs and pedals do not touch the bass sound");
+    const auto names = VND_AMPSAudioProcessor::getPresetNames();
+    p.applyPreset(names.indexOf("Bass - Growl"));
+    check((int) p.parameters.getRawParameterValue("b_model")->load() == 2
+              && p.parameters.getRawParameterValue("gain")->load() > 9.9f, "a bass preset moves the bass knobs only");
+    juce::MemoryBlock saved;
+    p.sideChosen = true;
+    p.getStateInformation(saved);
+    VND_AMPSAudioProcessor other;
+    check(! other.sideChosen, "a new plugin asks which instrument");
+    other.setStateInformation(saved.getData(), (int) saved.getSize());
+    check(other.sideChosen && other.isBass(), "a saved bass session opens on the bass");
+}
+
 static void probeAliasing(VND_AMPSAudioProcessor& p)
 {
     for (int m : { 9, 10 })
@@ -1045,6 +1197,8 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
         juce::FileOutputStream stream(f);
         juce::PNGImageFormat().writeImageToStream(panel.createComponentSnapshot(panel.getLocalBounds(), true, 1.0f), stream);
     };
+    run(0.1); save("0-start");
+    p.sideChosen = true;
     p.applyPreset(1); render(p, palmMutes(0.4)); run(1.2); save("1-amp");
     panel.turnTo(1); run(0.42); save("2-turning"); run(1); save("3-cab");
     p.applyPreset(3); panel.turnTo(2); run(0.36); save("4-turning"); run(1); save("5-pedals");
@@ -1089,6 +1243,13 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
         check(good, "amp, cabinet and pedals open from their buttons and lead back");
     }
     set(p, "model", vnd::varshal); set(p, "cabType", 14); panel.turnTo(1); run(1.4); save("7-vcabs"); panel.turnTo(0); run(1.2);
+    set(p, "side", 1); run(0.2);
+    editor->setSize(panel.widthNow(), MainPanel::designHeight);
+    for (int m = 0; m < 4; ++m) { set(p, "b_model", (float) m); render(p, palmMutes(0.4)); run(1.2); save("bass-amp" + juce::String(m)); }
+    set(p, "b_darkOn", 1); panel.turnTo(1); run(0.42); save("bass-turning"); run(1.2); save("bass-back");
+    panel.turnTo(2); run(0.36); save("bass-turning2"); run(1.2); save("bass-pedals"); panel.turnTo(0); run(1.4);
+    set(p, "side", 0); run(0.5); editor->setSize(panel.widthNow(), MainPanel::designHeight); save("guitar-again");
+    check(panel.getWidth() == MainPanel::designWidth, "back on the guitar the window has its old width");
     std::vector<float> note; for (int i = 0; i < 48000; ++i) note.push_back(0.2f * (float) std::sin(2 * vnd::pi * 110.6 * i / fs));
     panel.showTuner(true); render(p, note); run(0.4); save("6-tuner"); panel.showTuner(false);
     check(! p.tunerOn, "closing the tuner brings the sound back");
@@ -1102,14 +1263,14 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     // Every group starts with a fresh plugin, so none can leave its settings to the next
     std::unique_ptr<VND_AMPSAudioProcessor> plugin(new VND_AMPSAudioProcessor());
-    // One group per process, so they can run side by side: tests 0..17, demos <folder>, gui <folder>
+    // One group per process, so they can run side by side: tests 0..18, demos <folder>, gui <folder>
     const juce::String what = argc > 1 ? argv[1] : "all";
     const std::vector<std::function<void()>> tests
     {
         [] { testToneStack(); }, [&] { testModels(*plugin); }, [&] { testAliasing(*plugin); }, [&] { testGate(*plugin); }, [&] { testPalm(*plugin); },
         [&] { testWidth(*plugin); }, [&] { testStateAndIR(*plugin); }, [&] { testClicksAndSpeed(*plugin); }, [&] { testExtremes(*plugin); },
         [&] { testVoicing(*plugin); }, [&] { testKnobs(*plugin); }, [&] { testPedalsAndRoom(*plugin); }, [&] { testPitchAndTuner(*plugin); }, [&] { testValves(*plugin); }, [&] { testMetal(*plugin); },
-        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); },
+        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); },
     };
     for (size_t i = 0; i < tests.size(); ++i)
         if (what == "all" || what == juce::String((int) i))

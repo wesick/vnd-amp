@@ -28,6 +28,7 @@ juce::Image cutOut(const juce::Image& photo, juce::Rectangle<float> area)
 MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     : processor(p), cabScreen(p), gateLink(p.parameters, "gateOn", gateOn), palmLink(p.parameters, "palmOn", palmOn),
       valveLink(p.parameters, "valveOn", valveOn),
+      compLink(p.parameters, "b_compOn", compOn), bassValveLink(p.parameters, "b_valveOn", bassValveOn),
       screenRefresh(this, [this](double now) { animate(now); })
 {
     setLookAndFeel(&look);
@@ -37,8 +38,8 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     const juce::Rectangle<int> stageArea { listWidth, barHeight, stage::width, stage::height };
     picture.setBounds(stageArea);
     addAndMakeVisible(picture);
-    for (auto& page : pages) { page.setBounds(stageArea); addChildComponent(page); }
-    pages[view].setVisible(true);
+    for (auto& side : pages) for (auto& page : side) { page.setBounds(stageArea); addChildComponent(page); }
+    pages[0][view].setVisible(true);
 
     ampList.setBounds(0, barHeight, listWidth, stage::height);
     ampList.onChoose = [this](int m) { chooseAmp(m); };
@@ -46,18 +47,18 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
 
     // Front
     const char* const front[] { "gain", "tight", "bass", "mid", "treble", "presence", "depth", "master" };
-    for (int i = 0; i < 8; ++i) addKnob(pages[stage::front], front[i], (i - 3.5) * 1.10 - 0.12, -1.10, 1.64, 0.31);
+    for (int i = 0; i < 8; ++i) addKnob(pages[0][stage::front], front[i], (i - 3.5) * 1.10 - 0.12, -1.10, 1.64, 0.31);
 
     // Back
-    micPos = &addKnob(pages[stage::back], "micPos", 2.72, 1.42, 1.60, 0.31);
-    micDist = &addKnob(pages[stage::back], "micDist", 4.42, 1.42, 1.60, 0.31);
-    addKnob(pages[stage::back], "loCut", 2.72, 0.10, 1.60, 0.31);
-    addKnob(pages[stage::back], "hiCut", 4.42, 0.10, 1.60, 0.31);
-    addKnob(pages[stage::back], "width", 2.72, -1.22, 1.60, 0.31);
+    micPos[0] = &addKnob(pages[0][stage::back], "micPos", 2.72, 1.42, 1.60, 0.31);
+    micDist[0] = &addKnob(pages[0][stage::back], "micDist", 4.42, 1.42, 1.60, 0.31);
+    addKnob(pages[0][stage::back], "loCut", 2.72, 0.10, 1.60, 0.31);
+    addKnob(pages[0][stage::back], "hiCut", 4.42, 0.10, 1.60, 0.31);
+    addKnob(pages[0][stage::back], "width", 2.72, -1.22, 1.60, 0.31);
     const auto cabLamp = stage::project(4.42, -1.22, 1.70);
-    pages[stage::back].addAndMakeVisible(switches.add(new PhotoSwitch(p.parameters, "cabOn", stage::project(4.42, -1.22, 1.65, 0.28, 0.28), cabLamp, 9.0f, colours::red)));
+    pages[0][stage::back].addAndMakeVisible(switches.add(new PhotoSwitch(p.parameters, "cabOn", stage::project(4.42, -1.22, 1.65, 0.28, 0.28), cabLamp, 9.0f, colours::red)));
     cabScreen.setBounds(stage::project(-1.86, 0.0, 1.62, 3.34, 1.80).toNearestInt());
-    pages[stage::back].addAndMakeVisible(cabScreen);
+    pages[0][stage::back].addAndMakeVisible(cabScreen);
 
     // Pedals
     struct PedalKnob { const char* id; int pedal; double x, y; };
@@ -65,23 +66,16 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
                            PedalKnob { "odDrive", 1, -.56, 1.45 }, { "odTone", 1, .56, 1.45 }, { "odLevel", 1, 0, .26 },
                            PedalKnob { "distDrive", 2, -.56, 1.45 }, { "distTone", 2, .56, 1.45 }, { "distMid", 2, -.56, .26 }, { "distLevel", 2, .56, .26 },
                            PedalKnob { "roomMix", 3, -.56, 1.30 }, { "roomDecay", 3, .56, 1.30 } })
-        addKnob(pages[stage::pedals], k.id, pedalX[k.pedal] + k.x, k.y - 0.10, 0.64, k.pedal == 3 ? 0.31 : 0.27);
+        addKnob(pages[0][stage::pedals], k.id, pedalX[k.pedal] + k.x, k.y - 0.10, 0.64, k.pedal == 3 ? 0.31 : 0.27);
     const char* const pedalIDs[] { "compOn", "odOn", "distOn", "roomOn" };
     for (int i = 0; i < 4; ++i)
-        pages[stage::pedals].addAndMakeVisible(switches.add(new PhotoSwitch(p.parameters, pedalIDs[i],
+        pages[0][stage::pedals].addAndMakeVisible(switches.add(new PhotoSwitch(p.parameters, pedalIDs[i],
             stage::project(pedalX[i], -1.72, 0.75, 0.34, 0.34), stage::project(pedalX[i] + 0.84, -1.72, 0.70), 6.0f, colours::red)));
-    addCombo(pages[stage::pedals], "distType", stage::project(pedalX[2], -0.78, 0.65, 0.85, 0.14).toNearestInt(), true);
-    addCombo(pages[stage::pedals], "roomType", stage::project(pedalX[3], 0.10, 0.65, 0.85, 0.14).toNearestInt(), true);
+    addCombo(pages[0][stage::pedals], "distType", stage::project(pedalX[2], -0.78, 0.65, 0.85, 0.14).toNearestInt(), true);
+    addCombo(pages[0][stage::pedals], "roomType", stage::project(pedalX[3], 0.10, 0.65, 0.85, 0.14).toNearestInt(), true);
 
     // Top bar
-    const auto names = VND_AMPSAudioProcessor::getPresetNames();
-    const int firstNew = names.indexOf("Clean - Crystal");
-    const auto add = [&](int index) { presets.addItem(names[index], index + 1); presetOrder.push_back(index); };
-    add(0);
-    presets.addSectionHeading("V AMPS");
-    for (int i = firstNew; i < names.size(); ++i) add(i);
-    presets.addSectionHeading("VND STYLE");
-    for (int i = 1; i < firstNew; ++i) add(i);
+    fillPresets();
     presets.setTextWhenNothingSelected("Presets");
     presets.onChange = [this] { processor.applyPreset(presets.getSelectedId() - 1); };
     presets.setBounds(48, 12, 270, 30);
@@ -115,15 +109,21 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     // Toolbar
     {
         stage::Pictures photos;
-        toolKnob = cutOut(photos.get("back5"), micPos->photoArea());
+        toolKnob = cutOut(photos.get("back5"), micPos[0]->photoArea());
     }
     addToolKnob("inGain", "INPUT", 16);
     addCombo(*this, "inMode", { 14, toolTop + 7, 104, 19 }, false);
     gateOn.setBounds(142, toolTop + 6, 130, 20);
     addToolKnob("gateThr", "THRESHOLD", 146); addToolKnob("gateRel", "RELEASE", 222);
     palmOn.setBounds(317, toolTop + 6, 130, 20);
-    addToolKnob("palmAmt", "AMOUNT", 319); addToolKnob("palmSens", "SENSE", 389); addToolKnob("palmFreq", "FREQ", 459);
+    {
+        const char* const ids[] { "palmAmt", "palmSens", "palmFreq" };
+        const char* const titles[] { "AMOUNT", "SENSE", "FREQ" };
+        for (int i = 0; i < 3; ++i) { guitarTools.push_back(&addToolKnob(ids[i], titles[i], 319 + i * 70)); toolLabels.back().side = 0; }
+    }
     valveOn.setBounds(576, toolTop + 6, 150, 20);
+    guitarTools.insert(guitarTools.end(), { &palmOn, &valveOn });
+    bassTools.insert(bassTools.end(), { &compOn, &bassValveOn });
     const auto valves = processor.parameters.getParameter("valve")->getAllValueStrings();
     for (int i = 0; i < valves.size(); ++i)
     {
@@ -131,6 +131,7 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
         b->setBounds(576 + i * 75, toolTop + 38, 70, 32);
         b->onClick = [this, i] { choose("valve", (float) i); if (! valveOn.getToggleState()) choose("valveOn", 1); };
         addAndMakeVisible(b);
+        guitarTools.push_back(b);
     }
     toolTitles.push_back({ "PITCH", { 875, toolTop + 6, 138, 20 } });
     toolLabels.push_back({ "SEMITONES", { 875, toolTop + 84, 138, 16 } });
@@ -154,12 +155,26 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     addToolKnob("output", "OUTPUT", 1328);
     dividers = { 128, 302, 552, 876, 1012, 1128, 1282 };
     for (auto* c : std::initializer_list<juce::Component*> { &gateOn, &palmOn, &valveOn, &pitchDown, &pitchUp, &tunerKey }) addAndMakeVisible(c);
+    makeBassControls();
+
+    int i = 0;
+    for (auto* b : { &guitarKey, &bassKey })
+    {
+        b->setBounds(designWidth - 162 + i * 75, 12, 72, 30);
+        b->onClick = [this, i] { chooseSide(i); };
+        addAndMakeVisible(b);
+        ++i;
+    }
+    updateKey.setTopLeftPosition(designWidth - 456, 12);
 
     tunerScreen.setBounds(juce::Rectangle<int>(620, 250).withCentre(stageArea.getCentre()));
     tunerScreen.onClose = [this] { showTuner(false); };
     addChildComponent(tunerScreen);
     addChildComponent(tag);
+    startScreen.onChoose = [this](int side) { chooseSide(side); };
+    addChildComponent(startScreen);
 
+    showSide(processor.isBass());
     animate(-1);
 }
 
@@ -212,9 +227,137 @@ void MainPanel::stepPreset(int by)
     processor.applyPreset(presetOrder[(size_t) ((now + by + n) % n)]);
 }
 
+/** Everything that only the bass side has: its knobs, pedals and toolbar controls. */
+void MainPanel::makeBassControls()
+{
+    auto& front = pages[1][stage::front];
+    const char* const amp[] { "b_gain", "b_blend", "b_bass", "b_loMid", "b_hiMid", "b_treble", "b_drive", "b_master" };
+    for (int i = 0; i < 8; ++i) addKnob(front, amp[i], (i - 3.5) * 1.10 - 0.12, -1.10, 1.64, 0.31);
+
+    auto& back = pages[1][stage::back];
+    micPos[1] = &addKnob(back, "micPos", 2.72, 1.42, 1.60, 0.31);
+    micDist[1] = &addKnob(back, "micDist", 4.42, 1.42, 1.60, 0.31);
+    addKnob(back, "b_loCut", 2.72, 0.10, 1.60, 0.31);
+    addKnob(back, "b_hiCut", 4.42, 0.10, 1.60, 0.31);
+    addKnob(back, "b_width", 2.72, -1.22, 1.60, 0.31);
+    back.addAndMakeVisible(switches.add(new PhotoSwitch(processor.parameters, "cabOn", stage::project(4.42, -1.22, 1.65, 0.28, 0.28),
+                                                        stage::project(4.42, -1.22, 1.70), 9.0f, colours::red)));
+
+    // The V-AMP 1000 is a rack unit across the top, DARK V is the pedal below it
+    auto& deck = pages[1][stage::pedals];
+    const char* const rack[] { "b_prePre", "b_preBuzz", "b_prePunch", "b_preCrunch", "b_preDrive", "b_preLow", "b_preHigh", "b_preLevel" };
+    for (int i = 0; i < 8; ++i) addKnob(deck, rack[i], -2.95 + 0.96 * i, 1.50, 0.64, 0.30);
+    const char* const dark[] { "b_darkLevel", "b_darkBlend", "b_darkDrive", "b_darkLow", "b_darkLoMid", "b_darkHiMid", "b_darkTreble" };
+    for (int i = 0; i < 7; ++i) addKnob(deck, dark[i], -3.3 + 1.1 * i, -0.78, 0.64, 0.31);
+    deck.addAndMakeVisible(switches.add(new PhotoSwitch(processor.parameters, "b_darkOn",
+        stage::project(0.0, -1.90, 0.75, 0.34, 0.34), stage::project(1.1, -1.90, 0.70), 6.0f, colours::red)));
+    deck.addAndMakeVisible(switches.add(new PhotoSwitch(processor.parameters, "b_preOn",
+        stage::project(4.62, 1.58, 0.75, 0.22, 0.22), stage::project(4.62, 1.02, 0.70), 6.0f, colours::red)));
+    const char* const switchIDs[] { "b_darkAttack", "b_darkGrunt" };
+    for (int i = 0; i < 2; ++i)
+    {
+        auto* box = combos.add(new juce::ComboBox());
+        const juce::String name(i == 0 ? "ATTACK " : "GRUNT ");
+        box->addItemList({ name + "CUT", name + "FLAT", name + "BOOST" }, 1);
+        box->setJustificationType(juce::Justification::centred);
+        comboLinks.add(new APVTS::ComboBoxAttachment(processor.parameters, switchIDs[i], *box));
+        box->setBounds(stage::project(i == 0 ? -2.5 : 2.7, -1.90, 0.65, 0.78, 0.16).toNearestInt());
+        deck.addAndMakeVisible(box);
+    }
+
+    // The compressor takes the place of the guitar's palm mute
+    compOn.setBounds(317, toolTop + 6, 140, 20);
+    const char* const comp[] { "b_compAmt", "b_compAtk", "b_compLvl" };
+    const char* const titles[] { "AMOUNT", "ATTACK", "LEVEL" };
+    for (int i = 0; i < 3; ++i) { bassTools.push_back(&addToolKnob(comp[i], titles[i], 319 + i * 70)); toolLabels.back().side = 1; }
+    bassValveOn.setBounds(576, toolTop + 6, 150, 20);
+    const auto valves = processor.parameters.getParameter("b_valve")->getAllValueStrings();
+    for (int i = 0; i < valves.size(); ++i)
+    {
+        auto* b = bassValveKeys.add(new juce::TextButton(valves[i].toUpperCase()));
+        b->setBounds(576 + i * 75, toolTop + 38, 70, 32);
+        b->onClick = [this, i] { choose("b_valve", (float) i); if (! bassValveOn.getToggleState()) choose("b_valveOn", 1); };
+        addChildComponent(b);
+        bassTools.push_back(b);
+    }
+    for (auto* c : std::initializer_list<juce::Component*> { &compOn, &bassValveOn }) addChildComponent(c);
+
+    cabColumn.setBounds(designWidth, barHeight, CabColumn::width, stage::height);
+    cabColumn.onChoose = [this](int cab) { choose("b_cab", (float) cab); choose("cabSrc", 0); choose("cabOn", 1); };
+    addChildComponent(cabColumn);
+}
+
+void MainPanel::fillPresets()
+{
+    const auto names = VND_AMPSAudioProcessor::getPresetNames();
+    const int firstNew = names.indexOf("Clean - Crystal");
+    int firstBass = 0;
+    while (! names[firstBass].startsWith("Bass - ")) ++firstBass;
+    presets.clear(juce::dontSendNotification);
+    presetOrder.clear();
+    const auto add = [&](int index) { presets.addItem(names[index], index + 1); presetOrder.push_back(index); };
+    add(0);
+    if (bass) { for (int i = firstBass; i < names.size(); ++i) add(i); return; }
+    presets.addSectionHeading("V AMPS");
+    for (int i = firstNew; i < firstBass; ++i) add(i);
+    presets.addSectionHeading("VND STYLE");
+    for (int i = 1; i < firstNew; ++i) add(i);
+}
+
+void MainPanel::chooseSide(int side)
+{
+    processor.sideChosen = true;
+    if ((side == 1) != processor.isBass()) processor.currentPreset = -1;
+    choose("side", (float) side);
+    showSide(side == 1);
+    startScreen.setVisible(false);
+}
+
+void MainPanel::showSide(bool bassSide)
+{
+    bass = bassSide;
+    travel = 1; queued = -1; from = view = stage::front;
+    picture.setPosition(view);
+    for (int s = 0; s < 2; ++s)
+        for (int i = 0; i < stage::numViews; ++i) pages[s][i].setVisible(false);
+    showPage(view, 1.0f);
+    pages[bass ? 1 : 0][stage::back].addAndMakeVisible(cabScreen);
+    cabScreen.setBass(bass);
+    for (int i = 0; i < viewTabs.size(); ++i) viewTabs[i]->setToggleState(i == view, juce::dontSendNotification);
+    turnLeft.setVisible(true); turnRight.setVisible(true);
+    for (auto* c : guitarTools) c->setVisible(! bass);
+    for (auto* c : bassTools) c->setVisible(bass);
+    cabColumn.setVisible(bass);
+    guitarKey.setToggleState(! bass, juce::dontSendNotification);
+    bassKey.setToggleState(bass, juce::dontSendNotification);
+    fillPresets();
+    presetShown = -2;
+    model = -1;                       // the next picture is put up without a fade
+    frameCount = 0;
+    setSize(widthNow(), designHeight);
+    for (auto* b : { &guitarKey, &bassKey }) b->setTopLeftPosition(widthNow() - 162 + (b == &bassKey ? 75 : 0), 12);
+    updateKey.setTopLeftPosition(widthNow() - 456, 12);
+    startScreen.setBounds(getLocalBounds());
+    if (onWidthChange != nullptr) onWidthChange();
+    repaint();
+}
+
+void MainPanel::showPage(int which, float alpha)
+{
+    auto& page = pages[bass ? 1 : 0][which];
+    page.setAlpha(alpha);
+    page.setVisible(alpha > 0);
+}
+
 /** The matching cabinet comes along, unless the player has picked another one. */
 void MainPanel::chooseAmp(int newModel)
 {
+    if (newModel >= firstBassPicture)
+    {
+        if (newModel != model) processor.currentPreset = -1;
+        choose("b_model", (float) (newModel - firstBassPicture));
+        return;
+    }
     const int cab = (int) processor.parameters.getRawParameterValue("cabType")->load();
     if (cab == vnd::matchingCab(model) && newModel != model) choose("cabType", (float) vnd::matchingCab(newModel));
     if (newModel != model) processor.currentPreset = -1;      // no longer the sound of that preset
@@ -266,14 +409,19 @@ void MainPanel::animate(double now)
         {
             const float alpha = travel >= 1 ? (i == view ? 1.0f : 0.0f)
                               : i == from ? juce::jmax(0.0f, 1.0f - (float) travel * 8) : i == view ? juce::jmax(0.0f, (float) travel * 8 - 7) : 0.0f;
-            pages[i].setAlpha(alpha);
-            pages[i].setVisible(alpha > 0);
+            showPage(i, alpha);
         }
         if (travel >= 1 && queued >= 0) { const int next = queued; queued = -1; turnTo(next); }
     }
 
     const auto get = [this](const char* id) { return processor.parameters.getRawParameterValue(id)->load(); };
-    if (const int m = (int) get("model"); m != model)
+    if (processor.isBass() != bass) showSide(processor.isBass());       // a session or the host changed it
+    if (const bool ask = ! processor.sideChosen; ask != startScreen.isVisible())
+    {
+        startScreen.setVisible(ask);
+        if (ask) startScreen.toFront(false);
+    }
+    if (const int m = bass ? firstBassPicture + (int) get("b_model") : (int) get("model"); m != model)
     {
         picture.setModel(m, model >= 0);
         model = m;
@@ -287,7 +435,7 @@ void MainPanel::animate(double now)
     if (frameCount++ % 2 != 0) return;
     cabScreen.refresh();
     showUpdate();
-    for (auto* k : { micPos, micDist }) if (k->isEnabled() == cabScreen.isUsingIR()) { k->setEnabled(! cabScreen.isUsingIR()); k->repaint(); }
+    for (auto* k : { micPos[0], micDist[0], micPos[1], micDist[1] }) if (k->isEnabled() == cabScreen.isUsingIR()) { k->setEnabled(! cabScreen.isUsingIR()); k->repaint(); }
     if (const int preset = processor.currentPreset; preset != presetShown)
     {
         presetShown = preset;
@@ -296,8 +444,11 @@ void MainPanel::animate(double now)
     if (const int pitch = (int) get("pitch"); pitch != pitchShown) { pitchShown = pitch; repaint(pitchValue); }
     for (int i = 0; i < qualityKeys.size(); ++i) qualityKeys[i]->setToggleState(i == (int) get("quality"), juce::dontSendNotification);
     int pedalsOn = 0, bit = 1;
-    for (const char* id : { "compOn", "odOn", "distOn", "roomOn" }) { if (get(id) > 0.5f) pedalsOn |= bit; bit *= 2; }
-    pedalsKey.show(view == stage::pedals, pedalsOn, look.accent);
+    const auto pedalIDs = bass ? std::vector<const char*> { "b_darkOn", "b_preOn" } : std::vector<const char*> { "compOn", "odOn", "distOn", "roomOn" };
+    for (const char* id : pedalIDs) { if (get(id) > 0.5f) pedalsOn |= bit; bit *= 2; }
+    pedalsKey.show(view == stage::pedals, pedalsOn, look.accent, (int) pedalIDs.size());
+    cabColumn.show(get("cabSrc") > 0.5f && cabScreen.isUsingIR() ? -1 : (int) get("b_cab"), look.accent);
+    for (int i = 0; i < bassValveKeys.size(); ++i) bassValveKeys[i]->setToggleState(get("b_valveOn") > 0.5f && i == (int) get("b_valve"), juce::dontSendNotification);
     const bool valvesOn = get("valveOn") > 0.5f;
     for (int i = 0; i < valveKeys.size(); ++i) valveKeys[i]->setToggleState(valvesOn && i == (int) get("valve"), juce::dontSendNotification);
     updateMeters();
@@ -331,14 +482,14 @@ void MainPanel::updateMeters()
     fall(processor.inputPeak, inLevel, inMeter);
     fall(processor.outputPeak, outLevel, outMeter);
 
-    if (const float r = processor.palmReductionDb.load(); std::abs(r - reduction) > 0.05f) { reduction = r; repaint(palmMeter); }
+    if (const float r = processor.palmReductionDb.load(); ! bass && std::abs(r - reduction) > 0.05f) { reduction = r; repaint(palmMeter); }
     if (const bool open = processor.gateOpen.load(); open != gateLight) { gateLight = open; repaint(276, toolTop + 6, 20, 20); }
 
     // Tubes warm up with the playing and cool down slowly
     const float wanted = juce::jlimit(0.0f, 1.0f, (juce::Decibels::gainToDecibels(outLevel, -60.0f) + 42.0f) / 36.0f);
     glow += (wanted - glow) * (wanted > glow ? 0.30f : 0.05f);
     // and stay cold with the valves switched off
-    const bool hot = processor.parameters.getRawParameterValue("valveOn")->load() > 0.5f;
+    const bool hot = processor.parameters.getRawParameterValue(bass ? "b_valveOn" : "valveOn")->load() > 0.5f;
     picture.setGlow(hot ? 0.12f + 0.88f * glow : 0.0f);
 }
 
@@ -346,9 +497,9 @@ void MainPanel::paint(juce::Graphics& g)
 {
     g.fillAll(colours::ground);
     g.setColour(colours::line);
-    g.fillRect(0, barHeight - 1, designWidth, 1);
+    g.fillRect(0, barHeight - 1, getWidth(), 1);
 
-    const juce::Rectangle<int> tools { 0, toolTop, designWidth, toolHeight };
+    const juce::Rectangle<int> tools { 0, toolTop, getWidth(), toolHeight };
     g.setGradientFill(juce::ColourGradient(juce::Colour(0xff222224), 0, (float) toolTop, juce::Colour(0xff161617), 0, (float) tools.getBottom(), false));
     g.fillRect(tools);
     g.setColour(juce::Colour(0xff3a3a3c)); g.fillRect(tools.withHeight(1));
@@ -360,10 +511,11 @@ void MainPanel::paint(juce::Graphics& g)
     for (const auto& t : toolTitles) g.drawText(t.text, t.area, juce::Justification::centred);
     g.setFont(uiFont(10.5f, true, 0.05f));
     g.setColour(colours::dim);
-    for (const auto& t : toolLabels) g.drawText(t.text, t.area, juce::Justification::centred);
+    for (const auto& t : toolLabels)
+        if (t.side < 0 || t.side == (bass ? 1 : 0)) g.drawText(t.text, t.area, juce::Justification::centred);
 
     static const char* const valves[] { "", "EL34", "6L6", "EL84" };
-    g.drawText("STOCK TUBES OF THIS AMP:  " + juce::String(valves[vnd::stockValve(model)]), 572, toolTop + 84, 300, 16, juce::Justification::centred);
+    g.drawText("STOCK TUBES OF THIS AMP:  " + juce::String(bass ? "6550" : valves[vnd::stockValve(model)]), 572, toolTop + 84, 300, 16, juce::Justification::centred);
 
     const auto meter = [&g](juce::Rectangle<int> r, float level)
     {
@@ -376,9 +528,12 @@ void MainPanel::paint(juce::Graphics& g)
     meter(outMeter, outLevel);
 
     // How much low end the palm control is removing right now: grows downwards
-    g.setColour(colours::screen); g.fillRoundedRectangle(palmMeter.toFloat(), 2);
-    g.setColour(look.accent);
-    g.fillRoundedRectangle(palmMeter.toFloat().withHeight((float) palmMeter.getHeight() * juce::jlimit(0.0f, 1.0f, reduction / 12.0f)), 2);
+    if (! bass)
+    {
+        g.setColour(colours::screen); g.fillRoundedRectangle(palmMeter.toFloat(), 2);
+        g.setColour(look.accent);
+        g.fillRoundedRectangle(palmMeter.toFloat().withHeight((float) palmMeter.getHeight() * juce::jlimit(0.0f, 1.0f, reduction / 12.0f)), 2);
+    }
 
     // Lit while the gate lets the guitar through
     if (gateLight) drawLamp(g, { 286, (float) toolTop + 16 }, 3, colours::green);
@@ -395,18 +550,24 @@ VND_AMPSAudioProcessorEditor::VND_AMPSAudioProcessorEditor(VND_AMPSAudioProcesso
 {
     addAndMakeVisible(panel);
     setResizable(true, true);
-    setResizeLimits(1000, 506, 3080, 1560);
-    getConstrainer()->setFixedAspectRatio((double) MainPanel::designWidth / MainPanel::designHeight);
+    setResizeLimits(1000, 506, 3200, 1660);
+    getConstrainer()->setFixedAspectRatio((double) panel.widthNow() / MainPanel::designHeight);
+    panel.onWidthChange = [this]
+    {
+        const int h = getHeight();
+        getConstrainer()->setFixedAspectRatio((double) panel.widthNow() / MainPanel::designHeight);
+        setSize(juce::roundToInt((double) h * panel.widthNow() / MainPanel::designHeight), h);
+    };
 
     // Full size when it fits, smaller on a small laptop
     double scale = 1.0;
     if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
         scale = juce::jlimit(0.65, 1.0, juce::jmin(0.80 * display->userBounds.getHeight() / MainPanel::designHeight, 0.95 * display->userBounds.getWidth() / MainPanel::designWidth));
-    setSize(juce::roundToInt(MainPanel::designWidth * scale), juce::roundToInt(MainPanel::designHeight * scale));
+    setSize(juce::roundToInt(panel.widthNow() * scale), juce::roundToInt(MainPanel::designHeight * scale));
 }
 
 void VND_AMPSAudioProcessorEditor::resized()
 {
-    panel.setTransform(juce::AffineTransform::scale((float) getWidth() / (float) MainPanel::designWidth));
+    panel.setTransform(juce::AffineTransform::scale((float) getWidth() / (float) panel.widthNow()));
     panel.setTopLeftPosition(0, 0);
 }

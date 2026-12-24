@@ -26,8 +26,24 @@ inline const std::vector<AmpEntry>& ampEntries()
     return all;
 }
 
+/** The bass amps, from clean to very dirty. Their pictures are numbers 13 to 16. */
+constexpr int firstBassPicture = 13;
+
+inline const std::vector<AmpEntry>& bassEntries()
+{
+    static const std::vector<AmpEntry> all
+    {
+        { 13, "CRYSTAL\nCLARITY", "Pure clean",  0xfff08a2c },
+        { 14, "PICKER",           "Pick attack", 0xffe3b552 },
+        { 15, "GROWL",            "Mid growl",   0xffe0513f },
+        { 16, "GRIT N\nSMASH",    "Full dirt",   0xff5fc98a },
+    };
+    return all;
+}
+
 inline juce::Colour ampColour(int model)
 {
+    for (const auto& a : bassEntries()) if (a.model == model) return juce::Colour(a.colour);
     for (const auto& a : ampEntries()) if (a.model == model) return juce::Colour(a.colour);
     return colours::amber;
 }
@@ -47,6 +63,7 @@ public:
         setMouseCursor(juce::MouseCursor::PointingHandCursor);
         stage::Pictures photos;
         for (const auto& a : ampEntries()) thumbs.push_back(photos.get("thumb" + juce::String(a.model)));
+        for (const auto& a : bassEntries()) bassThumbs.push_back(photos.get("thumb" + juce::String(a.model)));
         refresh();
     }
 
@@ -55,7 +72,10 @@ public:
     void setModel(int newModel)
     {
         model = newModel;
-        page = model >= vnd::firstCircuit ? 0 : 1;
+        bass = model >= firstBassPicture;
+        if (! bass) page = model >= vnd::firstCircuit ? 0 : 1;
+        for (auto& t : tabs) t.setVisible(! bass);
+        hovered = -1;
         refresh();
     }
 
@@ -69,9 +89,14 @@ public:
     {
         g.fillAll(colours::bar);
         g.setColour(colours::line); g.fillRect(getWidth() - 1, 0, 1, getHeight()); g.fillRect(0, 45, getWidth(), 1);
+        if (bass)
+        {
+            g.setColour(colours::text); g.setFont(uiFont(13, true, 0.04f));
+            g.drawText("BASS AMPS", 0, 0, getWidth(), 45, juce::Justification::centred);
+        }
         for (int i = 0; i < count(); ++i)
         {
-            const auto& a = ampEntries()[(size_t) (first() + i)];
+            const auto& a = entry(i);
             const auto r = row(i).toFloat().reduced(6, 3);
             const bool on = a.model == model, over = i == hovered;
             const juce::Colour colour(a.colour);
@@ -83,19 +108,21 @@ public:
             }
             if (on) { g.setColour(colour); g.fillRoundedRectangle(r.withWidth(3), 1.5f); }
 
-            const auto photo = (page == 0 ? juce::Rectangle<float>(108, 52) : juce::Rectangle<float>(94, 45)).withCentre({ r.getRight() - (page == 0 ? 59.0f : 52.0f), r.getCentreY() });
+            const bool big = bass || page == 0;
+            const auto photo = (big ? juce::Rectangle<float>(108, 52) : juce::Rectangle<float>(94, 45)).withCentre({ r.getRight() - (big ? 59.0f : 52.0f), r.getCentreY() });
             {
                 const juce::Graphics::ScopedSaveState state(g);
                 juce::Path frame; frame.addRoundedRectangle(photo, 4); g.reduceClipRegion(frame);
                 g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
                 g.setOpacity(on ? 1.0f : over ? 0.9f : 0.72f);
-                g.drawImage(thumbs[(size_t) (first() + i)], photo, juce::RectanglePlacement::fillDestination);
+                g.drawImage(bass ? bassThumbs[(size_t) i] : thumbs[(size_t) (first() + i)], photo, juce::RectanglePlacement::fillDestination);
             }
             const float x = r.getX() + 13, w = photo.getX() - x - 4;
             g.setColour(on || over ? colours::text : colours::text.withAlpha(0.72f)); g.setFont(uiFont(14.5f, true, 0.04f));
-            g.drawFittedText(a.name, juce::Rectangle<float>(x, r.getCentreY() - 18, w, 20).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
+            const bool two = juce::String(a.name).containsChar('\n');
+            g.drawFittedText(a.name, juce::Rectangle<float>(x, r.getCentreY() - (two ? 30.0f : 18.0f), w, two ? 34.0f : 20.0f).toNearestInt(), juce::Justification::centredLeft, two ? 2 : 1, 0.75f);
             g.setColour(on ? colour : colours::dim); g.setFont(uiFont(11, false));
-            g.drawFittedText(a.style, juce::Rectangle<float>(x, r.getCentreY() + 2, w, 15).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
+            g.drawFittedText(a.style, juce::Rectangle<float>(x, r.getCentreY() + (two ? 8.0f : 2.0f), w, 15).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
         }
     }
 
@@ -103,18 +130,20 @@ public:
     void mouseExit(const juce::MouseEvent&) override { hover(-1); }
     void mouseDown(const juce::MouseEvent& e) override
     {
-        if (const int i = rowAt(e.getPosition()); i >= 0 && onChoose != nullptr) onChoose(ampEntries()[(size_t) (first() + i)].model);
+        if (const int i = rowAt(e.getPosition()); i >= 0 && onChoose != nullptr) onChoose(entry(i).model);
     }
 
 private:
     int first() const { return page == 0 ? 0 : vnd::numCircuits; }
-    int count() const { return page == 0 ? (int) vnd::numCircuits : (int) vnd::firstCircuit; }
-    juce::Rectangle<int> row(int i) const { const int h = (getHeight() - 58) / count(); return { 0, 52 + i * h, getWidth(), h }; }
+    int count() const { return bass ? (int) bassEntries().size() : page == 0 ? (int) vnd::numCircuits : (int) vnd::firstCircuit; }
+    const AmpEntry& entry(int i) const { return bass ? bassEntries()[(size_t) i] : ampEntries()[(size_t) (first() + i)]; }
+    juce::Rectangle<int> row(int i) const { const int h = (getHeight() - 58) / (bass ? 6 : count()); return { 0, 52 + i * h, getWidth(), h }; }
     int rowAt(juce::Point<int> p) const { for (int i = 0; i < count(); ++i) if (row(i).contains(p)) return i; return -1; }
     void hover(int i) { if (i != hovered) { hovered = i; repaint(); } }
     void refresh() { for (int i = 0; i < 2; ++i) tabs[i].setToggleState(i == page, juce::dontSendNotification); repaint(); }
 
     juce::TextButton tabs[2] { juce::TextButton("V AMPS"), juce::TextButton("VND STYLE") };
-    std::vector<juce::Image> thumbs;
+    std::vector<juce::Image> thumbs, bassThumbs;
+    bool bass = false;
     int model = -1, page = 0, hovered = -1;
 };
