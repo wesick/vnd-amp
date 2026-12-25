@@ -1470,14 +1470,17 @@ static void testUserPresets()
     const auto near = [](float a, float b) { return std::abs(a - b) < 0.02f; };
     const juce::String name = juce::String::fromUTF8("\xce\x9f \xce\xae\xcf\x87\xce\xbf\xcf\x82 \xce\xbc\xce\xbf\xcf\x85 1");   // Greek letters
     {
-        VND_AMPSAudioProcessor p;
+        // On the heap: a few of these overflow the small stack that Windows gives
+        const auto first = std::make_unique<VND_AMPSAudioProcessor>();
+        auto& p = *first;
         p.applyPreset(presetNamed("Varshal - Hot Lead"));
         set(p, "gain", 3.3f); set(p, "output", -4); set(p, "pitch", -2); set(p, "delayOn", 1); set(p, "inGain", 6);
         check(VND_AMPSAudioProcessor::getUserPresetNames(false).isEmpty(), "no presets of my own at first");
         check(p.saveUserPreset("   ").isNotEmpty() && p.saveUserPreset("CON").isNotEmpty(), "a name that cannot be a file is refused");
         check(p.saveUserPreset(name).isEmpty() && p.getUserPresetName() == name, "a preset is saved under its name");
     }
-    VND_AMPSAudioProcessor p;       // as after closing and opening the host
+    const auto second = std::make_unique<VND_AMPSAudioProcessor>(), third = std::make_unique<VND_AMPSAudioProcessor>();
+    auto& p = *second;       // as after closing and opening the host
     check(VND_AMPSAudioProcessor::getUserPresetNames(false) == juce::StringArray { name }, "it is in the list of a new plugin");
     check(VND_AMPSAudioProcessor::getUserPresetNames(true).isEmpty(), "a guitar preset is not offered to the bass");
     set(p, "inGain", -3); set(p, "quality", 1); set(p, "b_gain", 8);
@@ -1487,7 +1490,7 @@ static void testUserPresets()
     check(near(value(p, "inGain"), -3) && value(p, "quality") > 0.5f && near(value(p, "b_gain"), 8), "input level, quality and the bass side stay");
 
     juce::MemoryBlock session; p.getStateInformation(session);
-    VND_AMPSAudioProcessor reopened; reopened.setStateInformation(session.getData(), (int) session.getSize());
+    auto& reopened = *third; reopened.setStateInformation(session.getData(), (int) session.getSize());
     check(reopened.getUserPresetName() == name, "a project remembers which preset it uses");
 
     p.applyPreset(0);
