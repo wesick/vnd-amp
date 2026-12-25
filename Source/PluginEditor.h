@@ -29,6 +29,7 @@ public:
     std::function<void()> onWidthChange;
     /** One picture of the animation; the time is in seconds. */
     void animate(double now);
+    juce::Component& stagePicture() { return picture; }      // for the tests
 
 private:
     struct Page : juce::Component { Page() { setInterceptsMouseClicks(false, true); } };
@@ -43,7 +44,7 @@ private:
     void chooseAmp(int newModel);
     void showSide(bool bassSide);
     void chooseSide(int side);
-    void showPage(int which, float alpha);
+    void showPage(int which, bool shown);
     void fillPresets();
     void makeBassControls();
 
@@ -69,7 +70,8 @@ private:
     juce::OwnedArray<juce::ComboBox> combos;
     juce::OwnedArray<APVTS::ComboBoxAttachment> comboLinks;
     juce::OwnedArray<juce::TextButton> viewTabs, qualityKeys, valveKeys;
-    PhotoKnob *micPos[2] {}, *micDist[2] {};
+    PhotoKnob *micPos[2] {}, *micDist[2] {}, *frontKnobs[stage::numFront] {};
+    ChannelKey rhythmKey { "Rhythm" }, leadKey { "Lead" }, brightKey { "Bright" };
     juce::Image toolKnob;
 
     juce::TextButton updateKey;
@@ -88,8 +90,8 @@ private:
     std::vector<int> dividers;
 
     int model = -1, pitchShown = 99, presetShown = -2, frameCount = 0;
-    int view = stage::front, from = stage::front, direction = 1, queued = -1;
-    double travel = 1, lastTime = -1;
+    int view = stage::front;
+    double lastTime = -1;
     float inLevel = 0, outLevel = 0, reduction = 0, glow = 0;
     bool gateLight = false;
 

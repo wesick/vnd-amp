@@ -94,6 +94,7 @@ private:
     vnd::Compressor compressor;
     vnd::RoomReverb reverb;
     int modelNow = -1, distTypeNow = 0, valveNow = 0;
+    bool leadNow = true;
     vnd::BassChannel basses[2];
     vnd::BassSettings bassNow;
     int sideNow = 0, bassModelNow = 0, bassValveNow = 0;

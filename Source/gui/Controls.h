@@ -59,6 +59,21 @@ public:
 
     juce::Rectangle<float> photoArea() const { return area; }
 
+    /** Puts the knob on a photograph instead of the rendered scene: middle and radius of its black face on the stage.
+        A radius of 0 brings it back to its place in the scene. */
+    void placeOnPhoto(juce::Point<float> middle, float faceRadius)
+    {
+        if (middle == photoMiddle && juce::approximatelyEqual(faceRadius, photoRadius)) return;
+        photoMiddle = middle; photoRadius = faceRadius;
+        const auto a = photoRadius > 0 ? area.withCentre(middle) : area;
+        setBounds(a.toNearestInt());
+        toLocal = juce::AffineTransform::translation(-(float) getX(), -(float) getY());
+        repaint();
+    }
+
+    /** A knob whose whole face turns, see stage::Turning. No picture: only the white mark turns. */
+    void setFace(const juce::Image& picture, stage::Turning how) { face = picture; turning = how; repaint(); }
+
     bool hitTest(int px, int py) override
     {
         return juce::Point<int>(px, py).toFloat().getDistanceFrom(getLocalBounds().toFloat().getCentre()) < 0.46f * (float) getWidth();
@@ -68,14 +83,31 @@ public:
     {
         if (sticker.isValid()) { g.setOpacity(1.0f); g.drawImage(sticker, getLocalBounds().toFloat()); }
 
-        const double angle = juce::degreesToRadians(225.0 - 270.0 * valueToProportionOfLength(getValue())), face = z + faceHeight();
-        const auto at = [&](double distance) { return stage::project(x + distance * std::cos(angle), y + distance * std::sin(angle), face).transformedBy(toLocal); };
-        const auto from = at(r * 0.36), to = at(r * 0.76);
-        const float thick = 0.105f * (float) r / 0.31f * 0.36f * 92.0f * std::sqrt(std::abs(toLocal.getDeterminant()));
+        if (face.isValid() && photoRadius > 0)
+        {
+            const double turned = juce::jmap(valueToProportionOfLength(getValue()), turning.zero, turning.ten) - turning.painted;
+            const auto middle = photoMiddle.transformedBy(toLocal);
+            const float size = 2 * photoRadius * (float) face.getWidth() / (float) (face.getWidth() - 4);
+            const juce::Graphics::ScopedSaveState state(g);
+            juce::Path edge; edge.addEllipse(juce::Rectangle<float>(2 * photoRadius, 2 * photoRadius).withCentre(middle));
+            g.reduceClipRegion(edge);
+            g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+            g.drawImageTransformed(face, juce::AffineTransform::translation(-0.5f * (float) face.getWidth(), -0.5f * (float) face.getHeight())
+                                             .scaled(size / (float) face.getWidth())
+                                             .rotated((float) -juce::degreesToRadians(turned)).translated(middle));
+            return;
+        }
+
+        const double angle = juce::degreesToRadians(juce::jmap(valueToProportionOfLength(getValue()), turning.zero, turning.ten)), top = z + faceHeight();
+        const auto at = [&](double distance) { return stage::project(x + distance * std::cos(angle), y + distance * std::sin(angle), top).transformedBy(toLocal); };
+        const auto onPhoto = [&](float distance) { return (photoMiddle + juce::Point<float>((float) std::cos(angle), -(float) std::sin(angle)) * distance).transformedBy(toLocal); };
+        const bool flat = photoRadius > 0;
+        const auto from = flat ? onPhoto(photoRadius * turning.from) : at(r * 0.36), to = flat ? onPhoto(photoRadius * turning.to) : at(r * 0.76);
+        const float thick = flat ? turning.thick * photoRadius : 0.105f * (float) r / 0.31f * 0.36f * 92.0f * std::sqrt(std::abs(toLocal.getDeterminant()));
         juce::Path mark; mark.addLineSegment({ from, to }, thick);
         g.setColour(juce::Colours::black.withAlpha(0.55f));
         g.fillPath(mark, juce::AffineTransform::translation(0.5f, 1.0f));
-        g.setColour(juce::Colour(0xfff1eee6).withMultipliedBrightness(isMouseOverOrDragging() ? 1.0f : 0.90f).withAlpha(isEnabled() ? 1.0f : 0.25f));
+        g.setColour(juce::Colour(flat ? turning.colour : 0xfff1eee6).withMultipliedBrightness(isMouseOverOrDragging() ? 1.0f : 0.90f).withAlpha(isEnabled() ? 1.0f : 0.25f));
         g.fillPath(mark);
     }
 
@@ -94,8 +126,11 @@ private:
     const double x, y, z, r;
     const juce::String parameterID;
     juce::Rectangle<float> area;
+    juce::Point<float> photoMiddle;
+    float photoRadius = 0;
     juce::AffineTransform toLocal;
-    juce::Image sticker;
+    juce::Image sticker, face;
+    stage::Turning turning { false, 0, 225.0, -45.0 };
     APVTS::SliderAttachment attachment;
 };
 
@@ -155,6 +190,14 @@ private:
     float radius;
     juce::Point<float> lamp;
     APVTS::ButtonAttachment attachment;
+};
+
+/** One of the two channel keys of an amp. Its light is part of the picture. */
+class ChannelKey : public juce::Button
+{
+public:
+    explicit ChannelKey(const juce::String& name) : juce::Button(name) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+    void paintButton(juce::Graphics&, bool, bool) override {}
 };
 
 /** Flat styling for everything that is not photographed. */
@@ -266,7 +309,7 @@ private:
     juce::Colour accent { colours::amber };
 };
 
-/** Round arrow at the edge of the stage: turns the amp. */
+/** Round arrow at the edge of the stage: shows the other side of the amp. */
 class TurnButton : public juce::Button
 {
 public:

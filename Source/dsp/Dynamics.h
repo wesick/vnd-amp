@@ -4,47 +4,102 @@
 
 namespace vnd
 {
+/** How the gate suits an amp: how much sooner it closes than the knob says, and over how many dB the note fades.
+    An amp that amplifies the hiss a lot closes sooner; a clean one lets the note ring to its end. */
+struct GateFeel { double higherDb = 0, fadeDb = 7; };
+
 /** Listens to the clean guitar and mutes the amp output, so the gate follows
-    the playing and not the compressed, noisy distorted signal. */
+    the playing and not the compressed, noisy distorted signal.
+    It hears the strings and not the pickups: hum and hiss are left out of what it measures, and whatever
+    steady noise remains is learned as the noise of this guitar, so a loud pickup cannot keep it open.
+    A note that dies away is faded out, a string stopped by the hand is cut at once. */
 class NoiseGate
 {
 public:
     void prepare(double sampleRate)
     {
         fs = sampleRate;
-        hp.highPass(fs, 45, 0.707);
-        envRelease = std::exp(-1.0 / (0.030 * fs));
+        holdSamples = (int) (0.018 * fs);
+        blockSamples = (int) (0.5 * fs);
         attack = 1.0 - std::exp(-1.0 / (0.0007 * fs));
-        holdSamples = (int) (0.030 * fs);
-        hp.reset(); env = 0; gain = 0; open = false; hold = 0;
+        rise = 1.0 - std::exp(-1.0 / (0.0015 * fs));
+        fall = std::exp(-1.0 / (0.008 * fs));
+        filters();
+        for (auto* b : { &hp, &hp2, &lp }) b->reset();
+        power = env = 0; hold = 0; gain = target = 0; opened = false; step = 0;
+        sum = most = 0; counted = 0; before = -300; floorDb = -300;
+        levels();
     }
 
-    void set(bool isOn, double thresholdDb, double releaseMs)
+    /** bass: its lows are the note itself, so they stay in what the gate hears. */
+    void set(bool isOn, double newThresholdDb, double releaseMs, bool isBass = false, GateFeel feel = {})
     {
         on = isOn;
-        openLevel = dbToGain(thresholdDb);
-        closeLevel = dbToGain(thresholdDb - 6.0);
         release = 1.0 - std::exp(-1.0 / (0.001 * releaseMs * fs / 3.0));
+        if (isBass != bass) { bass = isBass; filters(); floorDb = before = -300; }
+        thresholdDb = newThresholdDb + feel.higherDb; fadeDb = feel.fadeDb;
+        levels();
     }
 
     inline double next(double detector)
     {
-        env = std::max(std::abs(hp.process(detector)), env * envRelease);
-        if (env > openLevel)       { open = true; hold = holdSamples; }
-        else if (env < closeLevel) { if (hold > 0) --hold; else open = false; }
+        const double x = lp.process(hp2.process(hp.process(detector)));
+        power += rise * (x * x - power);
+        if (power >= env) { env = power; hold = holdSamples; }
+        else if (hold > 0) --hold;
+        else env = std::max(power, env * fall);
 
-        const double target = (open || ! on) ? 1.0 : 0.0;
-        gain += (target > gain ? attack : release) * (target - gain);
+        learn();
+        if (env > openPower * (opened && target < 0.9 ? 2.0 : 1.0)) { opened = true; target = 1; }
+        else if (++step >= 16)
+        {
+            // Between the two levels the sound fades with the string, and does not come back up without a new note
+            step = 0;
+            const double t = opened ? (toDb(env) - closeDb) / (openDb - closeDb) : 0.0;
+            if (t <= 0) { target = 0; opened = false; }
+            else target = std::min(target, dbToGain(-50.0 * (1 - t) * (1 - t)));
+        }
+        const double wanted = on ? target : 1.0;
+        gain += (wanted > gain && wanted == 1 ? attack : release) * (wanted - gain);
         return gain;
     }
 
-    bool isOpen() const { return open || ! on; }
+    bool isOpen() const { return opened || ! on; }
 
 private:
-    double fs = 48000, env = 0, envRelease = 0, attack = 1, release = 0.001, openLevel = 0, closeLevel = 0, gain = 0;
-    int hold = 0, holdSamples = 0;
-    bool on = true, open = false;
-    Biquad hp;
+    static double toDb(double p) { return 10.0 * std::log10(p + 1e-30) + scaleDb; }
+
+    void filters()
+    {
+        hp.highPass(fs, bass ? 28 : 90, 0.541); hp2.highPass(fs, bass ? 28 : 90, 1.307);
+        lp.lowPass(fs, 2600, 0.707);
+    }
+
+    void levels()
+    {
+        // Never more than 24 dB away from what the knob says
+        openDb = std::min(thresholdDb + 24.0, std::max(thresholdDb, floorDb + 7.0));
+        closeDb = std::max(thresholdDb - fadeDb, std::min(openDb - 3.0, floorDb + 3.0));
+        openPower = std::pow(10.0, (openDb - scaleDb) / 10.0);
+    }
+
+    /** Two halves of a second equally loud and with nothing standing out: nobody plays that evenly, it is the pickup.
+        A string dies away by more than that however long it rings. */
+    inline void learn()
+    {
+        sum += power; most = std::max(most, power);
+        if (++counted < blockSamples) return;
+        const double now = toDb(sum / counted), peak = toDb(most);
+        if (now < -40.0 && std::abs(now - before) < 0.4 && peak - now < 9.0) { floorDb = now; levels(); }
+        before = now; sum = most = 0; counted = 0;
+    }
+
+    static constexpr double scaleDb = 6.5;      // from mean power to what the knob calls the level of a note
+    double fs = 48000, power = 0, env = 0, rise = 1, fall = 0, attack = 1, release = 0.001, gain = 0, target = 0;
+    double thresholdDb = -62, fadeDb = 7, openDb = -62, closeDb = -69, openPower = 0, floorDb = -300, before = -300, sum = 0, most = 0;
+    int hold = 0, holdSamples = 0, step = 0, counted = 0, blockSamples = 24000;
+    bool on = true, opened = false, bass = false;
+    Biquad hp, hp2, lp;
 };
 
 /** Dynamic wide (low Q) cut on the thump of palm mutes. It listens to the clean

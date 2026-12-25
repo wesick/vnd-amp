@@ -4,7 +4,7 @@
 namespace
 {
 constexpr int chunkSize = 32;   // how often knob movements reach the filters
-constexpr int knobVersion = 3;  // 2: GAIN travels as in vnd::gainTravel. 3: the bass amp and its two presets are gone
+constexpr int knobVersion = 4;  // 2: GAIN travels as in vnd::gainTravel. 3: the old bass amp is gone. 4: the VND style is gone
 
 struct Preset
 {
@@ -18,27 +18,18 @@ const std::vector<Preset>& getPresets()
     static const std::vector<Preset> presets
     {
         { "Default", {} },
-        { "Rhythm - Poison Tight (drive > 51)", { { "model", us51 }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5.5f }, { "odLevel", 7.5f }, { "gain", 5 }, { "bass", 5 }, { "mid", 5 }, { "treble", 5.8f }, { "cabType", 6 }, { "micType", 4 }, { "tight", 70 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
-        { "Rhythm - Prog Clarity", { { "model", prog }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 6.5f }, { "gain", 4 }, { "bass", 5 }, { "mid", 5.8f }, { "treble", 5.8f }, { "cabType", 2 }, { "micType", 5 }, { "tight", 100 }, { "gateThr", -58 }, { "gateRel", 40 }, { "palmAmt", 60 } } },
-        { "Rhythm - Hardcore Chug (metal > Rect)", { { "model", rectified }, { "distOn", 1 }, { "distType", 0 }, { "distDrive", 3.5f }, { "distMid", 6.5f }, { "distLevel", 4 }, { "gain", 3.8f }, { "bass", 5.8f }, { "mid", 6.6f }, { "treble", 5 }, { "cabType", 6 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -56 }, { "gateRel", 35 }, { "palmAmt", 65 } } },
-        { "Rhythm - Rectified Wall", { { "model", rectified }, { "odOn", 1 }, { "odDrive", 1 }, { "odLevel", 7 }, { "gain", 5.7f }, { "bass", 4.2f }, { "mid", 5.8f }, { "treble", 5.8f }, { "cabType", 6 }, { "micType", 0 }, { "tight", 80 }, { "palmAmt", 60 } } },
-        { "Rhythm - Brit Rock", { { "model", brit }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 5.8f }, { "cabType", 1 }, { "micType", 4 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
-        { "Lead - Singing Solo", { { "model", solo }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 4.5f }, { "odLevel", 6.5f }, { "gain", 6.6f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 5 }, { "cabType", 0 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 32 }, { "roomDecay", 5 }, { "gateRel", 160 }, { "palmAmt", 30 } } },
-        { "Lead - Prog Fluid", { { "model", prog }, { "compOn", 1 }, { "compAmt", 45 }, { "odOn", 1 }, { "odDrive", 2.5f }, { "odLevel", 6.5f }, { "gain", 6 }, { "mid", 8.2f }, { "treble", 4.2f }, { "cabType", 0 }, { "micType", 5 }, { "width", 45 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 30 } } },
-        { "Clean - Glass Hall", { { "model", clean }, { "compOn", 1 }, { "compAmt", 45 }, { "gain", 4 }, { "treble", 5.8f }, { "cabType", 3 }, { "micType", 3 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 40 }, { "tight", 40 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 35 } } },
-
-        { "VND Style - US 51", { { "model", us51 }, { "cabType", 0 } } },
-
-        { "Clean - Crystal", { { "model", vClean }, { "gain", 4 }, { "bass", 4.2f }, { "mid", 5.8f }, { "treble", 5 }, { "presence", 4.2f }, { "cabType", 25 }, { "micType", 3 }, { "tight", 30 }, { "compOn", 1 }, { "compAmt", 30 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 25 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 22 }, { "roomDecay", 4 } } },
-        { "Clean - Edge Of Breakup", { { "model", vClean }, { "gain", 7 }, { "bass", 3.4f }, { "mid", 7.4f }, { "treble", 5 }, { "master", 5.5f }, { "cabType", 27 }, { "micType", 5 }, { "tight", 40 }, { "gateOn", 0 }, { "palmOn", 0 }, { "roomOn", 1 }, { "roomType", 0 }, { "roomMix", 18 } } },
-        { "Vrunch - Vintage Crunch", { { "model", vrunch }, { "gain", 6.2f }, { "bass", 5.8f }, { "mid", 6.6f }, { "treble", 5 }, { "master", 5 }, { "cabType", 10 }, { "micType", 5 }, { "tight", 50 }, { "gateThr", -70 }, { "palmAmt", 25 } } },
-        { "Vrunch - Doom Stack", { { "model", vrunch }, { "gain", 8.4f }, { "bass", 7.4f }, { "mid", 6.6f }, { "treble", 4.2f }, { "master", 6 }, { "depth", 6.6f }, { "cabType", 24 }, { "micType", 4 }, { "tight", 40 }, { "gateThr", -66 }, { "palmAmt", 35 } } },
+        { "Clean Vender - Relaxed Blues", { { "model", vender }, { "gain", 6.5f }, { "bass", 4.5f }, { "mid", 6 }, { "hiMid", 5 }, { "treble", 5.5f }, { "spring", 2.5f }, { "master", 6 }, { "cabType", 25 }, { "micType", 5 }, { "gateOn", 0 }, { "palmOn", 0 } } },
+        { "Clean Vender - Warm Jazz", { { "model", vender }, { "gain", 4 }, { "bass", 4 }, { "mid", 6.5f }, { "hiMid", 4 }, { "treble", 3.5f }, { "spring", 2 }, { "master", 5 }, { "cabType", 25 }, { "micType", 2 }, { "gateOn", 0 }, { "palmOn", 0 }, { "compOn", 1 }, { "compAmt", 25 } } },
+        { "Clean Vender - Crystal", { { "model", vender }, { "gain", 4 }, { "bright", 1 }, { "bass", 3.5f }, { "mid", 5 }, { "hiMid", 5 }, { "treble", 5.5f }, { "spring", 3 }, { "master", 5 }, { "cabType", 25 }, { "micType", 3 }, { "gateOn", 0 }, { "palmOn", 0 }, { "compOn", 1 }, { "compAmt", 30 }, { "width", 25 } } },
+        { "Clean Vender - Edge Of Breakup", { { "model", vender }, { "gain", 8 }, { "bass", 3 }, { "mid", 7 }, { "hiMid", 6 }, { "treble", 5 }, { "spring", 2 }, { "master", 8 }, { "cabType", 25 }, { "micType", 5 }, { "gateOn", 0 }, { "palmOn", 0 } } },
+        { "No Smoking - Fat Crunch", { { "model", noSmoking }, { "gain", 6 }, { "bass", 5 }, { "mid", 6.5f }, { "treble", 5.5f }, { "master", 5 }, { "cabType", 16 }, { "micType", 4 }, { "tight", 60 }, { "gateThr", -68 }, { "palmAmt", 30 } } },
+        { "No Smoking - Desert Fuzz Wall", { { "model", noSmoking }, { "gain", 8.5f }, { "bass", 6.5f }, { "mid", 6 }, { "treble", 5 }, { "master", 6 }, { "cabType", 16 }, { "micType", 4 }, { "tight", 45 }, { "gateThr", -64 }, { "palmAmt", 30 } } },
         { "Varshal - Rock Rhythm", { { "model", varshal }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 6.6f }, { "treble", 5 }, { "cabType", 8 }, { "micType", 4 }, { "tight", 60 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
         { "Varshal - Hot Lead", { { "model", varshal }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 7 }, { "mid", 7.4f }, { "cabType", 30 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 28 }, { "gateRel", 160 }, { "palmAmt", 25 } } },
-        { "Veavy - Metal Rhythm", { { "model", veavy }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 5.5f }, { "bass", 5 }, { "mid", 5 }, { "treble", 4.2f }, { "presence", 4.2f }, { "depth", 5.8f }, { "cabType", 14 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -58 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
-        { "Vesa - Modern Wall", { { "model", vesa }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odLevel", 7 }, { "gain", 5.5f }, { "bass", 4.2f }, { "mid", 5 }, { "treble", 5.8f }, { "cabType", 12 }, { "micType", 4 }, { "tight", 80 }, { "gateThr", -58 }, { "gateRel", 50 }, { "palmAmt", 60 } } },
-        { "Voldano - Big Rhythm", { { "model", voldano }, { "gain", 6.3f }, { "bass", 5 }, { "mid", 5.8f }, { "treble", 4.2f }, { "presence", 3.4f }, { "cabType", 18 }, { "micType", 4 }, { "tight", 75 }, { "gateThr", -62 }, { "gateRel", 60 }, { "palmAmt", 50 } } },
-        { "Voldano - Super Lead", { { "model", voldano }, { "gain", 7.9f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 4.2f }, { "cabType", 16 }, { "micType", 5 }, { "width", 35 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 25 } } },
+        { "Dark Magma - Metal Rhythm", { { "model", magma }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 6 }, { "gain", 5 }, { "bass", 4 }, { "mid", 5.5f }, { "treble", 5.5f }, { "presence", 5 }, { "master", 3.5f }, { "cabType", 12 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -58 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
+        { "V65 - Stage Metal", { { "model", v65 }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odLevel", 6 }, { "gain", 6 }, { "bass", 5 }, { "mid", 5 }, { "treble", 5 }, { "presence", 5 }, { "depth", 5 }, { "master", 4 }, { "cabType", 20 }, { "micType", 4 }, { "tight", 80 }, { "gateThr", -58 }, { "gateRel", 50 }, { "palmAmt", 60 } } },
+        { "Black Waters - Big Rhythm", { { "model", voldano }, { "gain", 6.3f }, { "bass", 5 }, { "mid", 5.8f }, { "treble", 4.2f }, { "presence", 3.4f }, { "cabType", 18 }, { "micType", 4 }, { "tight", 75 }, { "gateThr", -62 }, { "gateRel", 60 }, { "palmAmt", 50 } } },
+        { "Black Waters - Super Lead", { { "model", voldano }, { "gain", 7.9f }, { "bass", 5 }, { "mid", 7.4f }, { "treble", 4.2f }, { "cabType", 16 }, { "micType", 5 }, { "width", 35 }, { "roomOn", 1 }, { "roomType", 3 }, { "roomMix", 30 }, { "gateRel", 180 }, { "palmAmt", 25 } } },
         { "Bass - Crystal Clarity", { { "b_model", 0 }, { "b_blend", 2 }, { "b_drive", 3 }, { "b_compOn", 1 }, { "b_compAmt", 35 }, { "b_cab", 1 } } },
         { "Bass - Picker", { { "b_model", 1 }, { "b_blend", 5 }, { "b_drive", 4 }, { "b_hiMid", 6 }, { "b_compOn", 1 }, { "b_cab", 0 } } },
         { "Bass - Growl", { { "b_model", 2 }, { "b_blend", 6 }, { "b_drive", 5 }, { "b_loMid", 5.5f }, { "b_cab", 0 } } },
@@ -102,8 +93,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("gateThr", "Gate Threshold", -90, -20, -62, "dB");
     number("gateRel", "Gate Release", 10, 400, 80, "ms", 0, 80);
 
-    choice("model", "Amp", { "VND Clean", "VND Brit", "VND Solo", "VND Prog", "(removed)", "VND US 51", "VND Rectified",
-                             "Clean", "Vrunch", "Varshal", "Veavy", "Vesa", "Voldano" }, vnd::varshal);
+    choice("model", "Amp", { "(removed)", "(removed) ", "(removed)  ", "(removed)   ", "(removed)    ", "(removed)     ", "(removed)      ",
+                             "Clean Vender", "No Smoking", "Varshal", "Dark Magma", "V65", "Black Waters" }, vnd::varshal);
     toggle("valveOn", "Valve Power On", true);
     choice("valve", "Power Valves", { "Stock", "EL34", "6L6", "EL84" }, vnd::valveStock);
     number("gain", "Gain", 0, 10, 5);
@@ -149,11 +140,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
                                    "American 2x12 Open", "Bass 8x10", "Bass 4x10 + Tweeter", "American 4x12 Oversized V30",
                                    "2x12 Varshal 1960", "4x12 Varshal 1960",
                                    "2x12 Varshal Vintage", "4x12 Varshal Vintage",
-                                   "2x12 Vesa Oversized", "4x12 Vesa Oversized",
+                                   "2x12 Dark Magma", "4x12 Dark Magma",
                                    "2x12 Vnlg Pro", "4x12 Vnlg Pro",
                                    "2x12 Vrange", "4x12 Vrange",
                                    "2x12 Voldano", "4x12 Voldano",
-                                   "2x12 Veavy", "4x12 Veavy",
+                                   "2x12 V65", "4x12 V65",
                                    "2x12 Vogner", "4x12 Vogner",
                                    "2x12 Viezel", "4x12 Viezel",
                                    "2x12 Vender", "4x12 Vender",
@@ -208,6 +199,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("b_preLow", "V-AMP Low", 0, 10, 5);
     number("b_preHigh", "V-AMP High", 0, 10, 5);
     number("b_preLevel", "V-AMP Level", 0, 10, 5);
+    choice("channel", "Channel", { "Rhythm", "Lead" }, 1);        // for the amps with two channels
+    number("drive", "Drive", 0, 10, 0);                          // only on the Dark Magma
+    toggle("bright", "Bright", false);                           // these three only on the Clean Vender
+    number("hiMid", "High Mid", 0, 10, 5);
+    number("spring", "Spring Reverb", 0, 10, 2.5f);
 
     return layout;
 }
@@ -224,7 +220,8 @@ vnd::AmpSettings VND_AMPSAudioProcessor::readAmpSettings() const
     return { value("gain"), value("tight"), value("bass"), value("mid"), value("treble"),
              value("presence"), value("depth"), value("master"), value("blend"),
              value("odOn"), value("odDrive"), value("odTone"), value("odLevel"),
-             value("distOn"), value("distDrive"), value("distTone"), value("distMid"), value("distLevel") };
+             value("distOn"), value("distDrive"), value("distTone"), value("distMid"), value("distLevel"), value("drive"),
+             value("bright"), value("hiMid"), value("spring") };
 }
 
 vnd::BassSettings VND_AMPSAudioProcessor::readBassSettings() const
@@ -255,14 +252,15 @@ void VND_AMPSAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     updateLatency();
 
     ampNow = readAmpSettings();
-    modelNow = (int) value("model");
+    modelNow = vnd::livingModel((int) value("model"));
     distTypeNow = (int) value("distType");
     valveNow = value("valveOn") > 0.5f ? (int) value("valve") : (int) vnd::valveOff;
+    leadNow = value("channel") > 0.5f;
     modelFade = 1.0;
     for (auto& a : amps)
     {
         a.prepare(oversampledRate(qualityNow));
-        a.update(modelNow, distTypeNow, valveNow, ampNow);
+        a.update(modelNow, distTypeNow, valveNow, leadNow, ampNow);
     }
     sideNow = isBass() ? 1 : 0;
     bassModelNow = (int) value("b_model");
@@ -340,12 +338,13 @@ void VND_AMPSAudioProcessor::updateCabinet()
 void VND_AMPSAudioProcessor::processAmp(int channels, int numSamples)
 {
     const auto target = readAmpSettings();
-    const int wantedModel = (int) value("model"), wantedType = (int) value("distType"), wantedQuality = (int) value("quality"),
+    const int wantedModel = vnd::livingModel((int) value("model")), wantedType = (int) value("distType"), wantedQuality = (int) value("quality"),
               wantedValve = value("valveOn") > 0.5f ? (int) value("valve") : (int) vnd::valveOff;
+    const bool wantedLead = value("channel") > 0.5f;
     const auto bassTarget = readBassSettings();
     const int wantedSide = isBass() ? 1 : 0, wantedBass = (int) value("b_model"),
               wantedBassValve = value("b_valveOn") > 0.5f ? (int) value("b_valve") : (int) vnd::bassValveOff;
-    const auto differs = [&] { return wantedModel != modelNow || wantedType != distTypeNow || wantedQuality != qualityNow || wantedValve != valveNow
+    const auto differs = [&] { return wantedModel != modelNow || wantedType != distTypeNow || wantedLead != leadNow || wantedQuality != qualityNow || wantedValve != valveNow
                                    || wantedSide != sideNow || wantedBass != bassModelNow || wantedBassValve != bassValveNow; };
     const double knobSpeed = 1.0 - std::exp(-chunkSize / (0.015 * currentRate));
     const double fadeStep = 1.0 / (0.008 * currentRate);
@@ -361,6 +360,7 @@ void VND_AMPSAudioProcessor::processAmp(int channels, int numSamples)
             modelNow = wantedModel;
             distTypeNow = wantedType;
             valveNow = wantedValve;
+            leadNow = wantedLead;
             if (qualityNow != wantedQuality)
             {
                 qualityNow = wantedQuality;
@@ -374,7 +374,7 @@ void VND_AMPSAudioProcessor::processAmp(int channels, int numSamples)
             bassNow = bassTarget;
             for (auto& b : basses) { b.reset(); b.update(bassModelNow, bassValveNow, bassNow); }
             ampNow = target;
-            for (auto& a : amps) { a.reset(); a.update(modelNow, distTypeNow, valveNow, ampNow); }
+            for (auto& a : amps) { a.reset(); a.update(modelNow, distTypeNow, valveNow, leadNow, ampNow); }
         }
         else if (sideNow == 1 && ! bassNow.closeTo(bassTarget))
         {
@@ -384,7 +384,7 @@ void VND_AMPSAudioProcessor::processAmp(int channels, int numSamples)
         else if (sideNow == 0 && ! ampNow.closeTo(target))
         {
             ampNow.moveTowards(target, knobSpeed);
-            for (auto& a : amps) a.update(modelNow, distTypeNow, valveNow, ampNow);
+            for (auto& a : amps) a.update(modelNow, distTypeNow, valveNow, leadNow, ampNow);
         }
 
         auto block = juce::dsp::AudioBlock<float>(work).getSubsetChannelBlock(0, (size_t) channels)
@@ -422,10 +422,10 @@ void VND_AMPSAudioProcessor::processChunk(float* const* out, int numOut, int num
     // A bass is all lows by nature, so there the control waits for a much bigger build-up
     const bool bass = isBass();
     palm.set(! bass && value("palmOn") > 0.5f, value("palmAmt"), value("palmFreq"),
-             10.0 - 0.16 * value("palmSens") + (modelNow == vnd::bassGrind ? 14.0 : 0.0));
+             10.0 - 0.16 * value("palmSens"));
 
     // Input level, gate and palm mute detection on the clean signal
-    gate.set(value("gateOn") > 0.5f, value("gateThr"), value("gateRel"));
+    gate.set(value("gateOn") > 0.5f, value("gateThr"), value("gateRel"), bass, bass ? vnd::GateFeel {} : vnd::gateFeel(modelNow, leadNow, ampNow.gain));
     inputGain.setTargetValue(juce::Decibels::decibelsToGain(value("inGain")));
     pitch.set((int) value("pitch"), isBass());
     const bool tuning = tunerOn;
@@ -697,15 +697,19 @@ void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInByt
         if (gain.isValid() && model.isValid())
             gain.setProperty("value", vnd::knobFromGain((int) model["value"], (double) gain["value"]), nullptr);
     }
-    if ((int) state.getProperty("knobs", 1) < 3)      // the bass presets were numbers 9 and 10
-        if (const int preset = currentPreset; preset >= 9)
-            currentPreset = preset <= 10 ? -1 : preset - 2;
-    // A session that used the bass amp opens on the clean one
-    if (auto model = state.getChildWithProperty("id", "model"); model.isValid() && (int) model["value"] == vnd::bassGrind)
+    if ((int) state.getProperty("knobs", 1) < 4)      // presets have left the list since: the numbers no longer fit
+        currentPreset = -1;
+    // An amp that is gone: the nearest one takes its place, with its cabinet if it had its own
+    if (auto model = state.getChildWithProperty("id", "model"); model.isValid())
     {
-        model.setProperty("value", (int) vnd::clean, nullptr);
-        if (auto cab = state.getChildWithProperty("id", "cabType"); cab.isValid())
-            cab.setProperty("value", vnd::matchingCab(vnd::clean), nullptr);
+        const int old = (int) model["value"], now = vnd::livingModel(old);
+        if (now != old)
+        {
+            model.setProperty("value", now, nullptr);
+            if (auto cab = state.getChildWithProperty("id", "cabType"); cab.isValid() && (int) cab["value"] == vnd::matchingCab(old))
+                cab.setProperty("value", vnd::matchingCab(now), nullptr);
+            currentPreset = -1;
+        }
     }
     const auto ir = state.getChildWithName("USER_IR");
     UserIR loaded;

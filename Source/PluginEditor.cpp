@@ -3,7 +3,7 @@
 namespace
 {
 constexpr int toolTop = MainPanel::barHeight + stage::height, toolKnobSize = 66;
-constexpr double pedalX[] { -4.35, -1.45, 1.45, 4.35 }, turnSeconds = 0.85;
+constexpr double pedalX[] { -4.35, -1.45, 1.45, 4.35 };
 
 const juce::Rectangle<int> inMeter { 88, toolTop + 34, 7, 54 }, outMeter { 1315, toolTop + 34, 7, 54 }, palmMeter { 531, toolTop + 34, 7, 54 },
                            pitchValue { 915, toolTop + 38, 58, 32 };
@@ -39,6 +39,9 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     picture.setBounds(stageArea);
     addAndMakeVisible(picture);
     for (auto& side : pages) for (auto& page : side) { page.setBounds(stageArea); addChildComponent(page); }
+    // The transform works in the window, so it has to start from the corner of the stage
+    const auto corner = stageArea.getPosition().toFloat();
+    for (auto& side : pages) side[stage::back].setTransform(juce::AffineTransform::translation(-corner).followedBy(stage::closer()).translated(corner));
     pages[0][view].setVisible(true);
 
     ampList.setBounds(0, barHeight, listWidth, stage::height);
@@ -46,8 +49,20 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     addAndMakeVisible(ampList);
 
     // Front
-    const char* const front[] { "gain", "tight", "bass", "mid", "treble", "presence", "depth", "master" };
-    for (int i = 0; i < 8; ++i) addKnob(pages[0][stage::front], front[i], (i - 3.5) * 1.10 - 0.12, -1.10, 1.64, 0.31);
+    const char* const front[] { "gain", "tight", "bass", "mid", "treble", "presence", "depth", "master", "drive", "hiMid", "spring" };
+    for (int i = 0; i < stage::numFront; ++i) frontKnobs[i] = &addKnob(pages[0][stage::front], front[i], (i - 3.5) * 1.10 - 0.12, -1.10, 1.64, 0.31);
+
+    for (auto* key : { &rhythmKey, &leadKey })
+    {
+        const int channel = key == &leadKey ? 1 : 0;
+        key->setBounds(stage::channelKey(channel).toNearestInt());
+        key->onClick = [this, channel] { choose("channel", (float) channel); };
+        pages[0][stage::front].addChildComponent(key);
+    }
+
+    brightKey.setBounds(stage::brightKey().toNearestInt());
+    brightKey.onClick = [this] { choose("bright", processor.parameters.getRawParameterValue("bright")->load() > 0.5f ? 0.0f : 1.0f); };
+    pages[0][stage::front].addChildComponent(brightKey);
 
     // Back
     micPos[0] = &addKnob(pages[0][stage::back], "micPos", 2.72, 1.42, 1.60, 0.31);
@@ -109,7 +124,7 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     // Toolbar
     {
         stage::Pictures photos;
-        toolKnob = cutOut(photos.get("back5"), micPos[0]->photoArea());
+        toolKnob = cutOut(photos.get("back"), micPos[0]->photoArea().transformedBy(stage::closer()));
     }
     addToolKnob("inGain", "INPUT", 16);
     addCombo(*this, "inMode", { 14, toolTop + 7, 104, 19 }, false);
@@ -290,7 +305,6 @@ void MainPanel::makeBassControls()
 void MainPanel::fillPresets()
 {
     const auto names = VND_AMPSAudioProcessor::getPresetNames();
-    const int firstNew = names.indexOf("Clean - Crystal");
     int firstBass = 0;
     while (! names[firstBass].startsWith("Bass - ")) ++firstBass;
     presets.clear(juce::dontSendNotification);
@@ -299,9 +313,7 @@ void MainPanel::fillPresets()
     add(0);
     if (bass) { for (int i = firstBass; i < names.size(); ++i) add(i); return; }
     presets.addSectionHeading("V AMPS");
-    for (int i = firstNew; i < firstBass; ++i) add(i);
-    presets.addSectionHeading("VND STYLE");
-    for (int i = 1; i < firstNew; ++i) add(i);
+    for (int i = 1; i < firstBass; ++i) add(i);
 }
 
 void MainPanel::chooseSide(int side)
@@ -316,11 +328,11 @@ void MainPanel::chooseSide(int side)
 void MainPanel::showSide(bool bassSide)
 {
     bass = bassSide;
-    travel = 1; queued = -1; from = view = stage::front;
-    picture.setPosition(view);
+    view = stage::front;
+    picture.setView(view);
     for (int s = 0; s < 2; ++s)
         for (int i = 0; i < stage::numViews; ++i) pages[s][i].setVisible(false);
-    showPage(view, 1.0f);
+    showPage(view, true);
     pages[bass ? 1 : 0][stage::back].addAndMakeVisible(cabScreen);
     cabScreen.setBass(bass);
     for (int i = 0; i < viewTabs.size(); ++i) viewTabs[i]->setToggleState(i == view, juce::dontSendNotification);
@@ -342,37 +354,47 @@ void MainPanel::showSide(bool bassSide)
     repaint();
 }
 
-void MainPanel::showPage(int which, float alpha)
-{
-    auto& page = pages[bass ? 1 : 0][which];
-    page.setAlpha(alpha);
-    page.setVisible(alpha > 0);
-}
+void MainPanel::showPage(int which, bool shown) { pages[bass ? 1 : 0][which].setVisible(shown); }
 
 /** The matching cabinet comes along, unless the player has picked another one. */
 void MainPanel::chooseAmp(int newModel)
 {
+    // Another amp starts with its own knobs: nothing comes along from the one before
+    const auto restart = [this](const char* id)
+    {
+        auto* p = processor.parameters.getParameter(id);
+        choose(id, p->convertFrom0to1(p->getDefaultValue()));
+    };
     if (newModel >= firstBassPicture)
     {
+        if (newModel != model)
+            for (const char* id : { "b_gain", "b_blend", "b_bass", "b_loMid", "b_hiMid", "b_treble", "b_drive", "b_master" }) restart(id);
         if (newModel != model) processor.currentPreset = -1;
         choose("b_model", (float) (newModel - firstBassPicture));
         return;
     }
     const int cab = (int) processor.parameters.getRawParameterValue("cabType")->load();
     if (cab == vnd::matchingCab(model) && newModel != model) choose("cabType", (float) vnd::matchingCab(newModel));
-    if (newModel != model) processor.currentPreset = -1;      // no longer the sound of that preset
+    if (newModel != model)
+    {
+        processor.currentPreset = -1;      // no longer the sound of that preset
+        // Every knob in the middle. The reverb and the BRIGHT key go back to how a new plugin has them
+        for (const char* id : { "gain", "bass", "mid", "treble", "presence", "depth", "master", "drive", "hiMid" }) choose(id, 5.0f);
+        choose("tight", 100.0f);           // the middle of its travel
+        restart("spring");
+        restart("bright");
+    }
     choose("model", (float) newModel);
 }
 
 void MainPanel::turnTo(int target)
 {
-    if (travel < 1) { queued = target; return; }
     if (target == view) return;
     showTuner(false);
-    from = view;
+    showPage(view, false);
     view = target;
-    direction = (view - from + 3) % 3 == 1 ? 1 : -1;
-    travel = 0;
+    showPage(view, true);
+    picture.setView(view);
     for (int i = 0; i < viewTabs.size(); ++i) viewTabs[i]->setToggleState(i == view, juce::dontSendNotification);
     turnLeft.setVisible(view != stage::pedals); turnRight.setVisible(view != stage::pedals);
 }
@@ -400,20 +422,6 @@ void MainPanel::animate(double now)
     const double elapsed = lastTime < 0 ? 0 : juce::jlimit(0.0, 0.1, now - lastTime);
     lastTime = now;
 
-    if (travel < 1)
-    {
-        travel = juce::jmin(1.0, travel + elapsed / turnSeconds);
-        const double eased = travel * travel * travel * (travel * (6 * travel - 15) + 10);
-        picture.setPosition(travel < 1 ? from + direction * eased : (double) view);
-        for (int i = 0; i < stage::numViews; ++i)
-        {
-            const float alpha = travel >= 1 ? (i == view ? 1.0f : 0.0f)
-                              : i == from ? juce::jmax(0.0f, 1.0f - (float) travel * 8) : i == view ? juce::jmax(0.0f, (float) travel * 8 - 7) : 0.0f;
-            showPage(i, alpha);
-        }
-        if (travel >= 1 && queued >= 0) { const int next = queued; queued = -1; turnTo(next); }
-    }
-
     const auto get = [this](const char* id) { return processor.parameters.getRawParameterValue(id)->load(); };
     if (processor.isBass() != bass) showSide(processor.isBass());       // a session or the host changed it
     if (const bool ask = ! processor.sideChosen; ask != startScreen.isVisible())
@@ -421,15 +429,28 @@ void MainPanel::animate(double now)
         startScreen.setVisible(ask);
         if (ask) startScreen.toFront(false);
     }
-    if (const int m = bass ? firstBassPicture + (int) get("b_model") : (int) get("model"); m != model)
+    if (const int m = bass ? firstBassPicture + (int) get("b_model") : vnd::livingModel((int) get("model")); m != model)
     {
         picture.setModel(m, model >= 0);
         model = m;
         look.accent = cabScreen.accent = ampColour(model);
         ampList.setModel(model);
+        const auto face = picture.face();
+        for (auto* key : { &rhythmKey, &leadKey }) key->setVisible(stage::hasChannels(model));
+        brightKey.setVisible(stage::hasBright(model));
+        for (int i = 0; i < stage::numFront; ++i)
+        {
+            const auto spot = stage::knobOnPhoto(model, i);
+            frontKnobs[i]->setVisible(spot.radius >= 0);
+            if (spot.radius < 0) continue;
+            frontKnobs[i]->setFace(face, stage::turning(model));
+            frontKnobs[i]->placeOnPhoto({ spot.x, spot.y }, spot.radius);
+        }
         repaint();
     }
-    picture.advance(elapsed, travel < 1);
+    picture.setChannel((int) get("channel"));
+    picture.setBright(get("bright") > 0.5f);
+    picture.advance(elapsed);
 
     // The rest does not need every refresh of the screen
     if (frameCount++ % 2 != 0) return;

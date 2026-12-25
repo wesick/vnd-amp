@@ -150,7 +150,9 @@ static Tube nearestTube(float3 p)
 struct Hit { float d; int m; };
 static void add(thread Hit& h, float d, int m) { if (d < h.d) { h.d = d; h.m = m; } }
 
-#if STUDIO
+#ifdef GREY
+#define STUDIO_AMBIENT .55f
+#elif STUDIO
 #define STUDIO_AMBIENT ROOM.ambient
 #else
 #define STUDIO_AMBIENT 1.0f
@@ -176,6 +178,10 @@ static void screw(thread Hit& h, float3 s, float a)
     add(h, max(max(length(s * float3(1, 1, 1.9)) - .060, -s.z), -max(max(abs(t.x), abs(t.y)) - .022, -(s.z - .008))) * .8, STEEL);
 }
 
+#ifdef GREY
+/** The back of every amp stands in front of plain grey paper that curves up behind it. */
+static float paper(float3 p, float3 w) { float a = p.y + 2.90, b = w.z + 9.0, k = clamp(.5 + .5 * (b - a) / 5.0, 0.0f, 1.0f); return mix(b, a, k) - 5.0 * k * (1 - k); }
+#endif
 #if STUDIO
 /** Everything in the room that is not the amp. It stays put while the amp turns. */
 static void furniture(thread Hit& h, float3 w)
@@ -317,8 +323,13 @@ static Hit map(float3 p, texture2d<float> badge, bool glass, float angle)
     return mapPedals(p, angle);
 #else
     Hit h { 1e9, NONE };
+#ifdef GREY
+    add(h, paper(p, turn(p, -angle)), WALL);
+#else
     add(h, p.y + 2.90, FLOOR);
-#if STUDIO
+#endif
+#if defined(GREY)
+#elif STUDIO
     furniture(h, turn(p, -angle));
 #else
     add(h, turn(p, -angle).z + 9.0, WALL);
@@ -516,7 +527,9 @@ static Light studioLight(int i)
     return { float3(12, 4.0, 9), float3(1.1, 0, -1.6), float3(0, 4.2, 0), float3(.74, .86, 1.0) * 13 };
 }
 static Light lightAt(int i, float a) { Light L = studioLight(i);
-#if STUDIO
+#ifdef GREY
+    L.e *= i == 0 ? .85f : i == 1 ? .75f : 1.0f;
+#elif STUDIO
     L.e *= i == 0 ? ROOM.key : i == 1 ? ROOM.fill : ROOM.strip;
 #endif
     L.c = turn(L.c, a); L.u = turn(L.u, a); L.v = turn(L.v, a); return L; }
@@ -547,6 +560,9 @@ kernel void render(texture2d<float, access::read_write> acc [[texture(0)]], text
     const float focus = SCENE == 1 ? 26.25 : 25.35;
     float2 px = (float2(id) + float2(rnd(r), rnd(r))) / float2(P.width, P.height) * 2 - 1;
     float aspect = float(P.width) / float(P.height);
+#ifdef GREY
+    px = px / 1.1 + float2(0, .0443);      // a little closer, the same as stage::closer in the plugin
+#endif
     const float back = 4.5 * abs(sin(A));       // the camera steps back while the amp turns, so it stays in the picture
     float3 eye = float3(0, 2.3, 27 + back), look = float3(0, .04, 0);
     float3 fw = normalize(look - eye), rt = normalize(cross(fw, float3(0, 1, 0))), up = cross(rt, fw);
@@ -688,6 +704,9 @@ kernel void render(texture2d<float, access::read_write> acc [[texture(0)]], text
         }
 #endif
         else if (m == LED)       { float3 q = p - float3(5.08, KY, 1.64); M.base = LOOK.pilot * .25; M.ax = M.ay = .08; M.emit = LOOK.pilot * (.6 + 5.0 * exp(-dot(q.xy, q.xy) * 900)); }
+#ifdef GREY
+        else if (m == WALL)      { M.base = float3(.150, .150, .153); M.spec = 0; M.ax = M.ay = .5; }
+#endif
         else if (m == FLOOR)
         {   // worn dark boards, they stay put while the amp turns
             float3 p0 = p; p = turn(p0, -A);
@@ -738,7 +757,7 @@ kernel void render(texture2d<float, access::read_write> acc [[texture(0)]], text
                 }
                 light += min(through * f * c * L.e * smoothstep(1.0, .75, abs(a)) * smoothstep(1.0, .75, abs(b)) * abs(dot(ln, l)) * area / (q * q * pick), 8.0f);
             }
-#if STUDIO
+#if STUDIO && ! defined(GREY)
             {   // the lamps of the room
                 int k = min(int(rnd(r) * ROOM.lamps), ROOM.lamps - 1); constant Bulb& B = ROOM.bulb[k];
                 float3 bp = turn(B.at + (float3(rnd(r), rnd(r), rnd(r)) - .5) * (B.radius > 0 ? B.radius : 1.2f), A), bl = bp - p; float bq = length(bl); bl /= bq; float bc = dot(n, bl);

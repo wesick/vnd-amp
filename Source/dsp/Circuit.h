@@ -230,49 +230,31 @@ struct Circuit
     double edgeDb, midDb;        // where these amps are usually dialled in, with TREBLE and MID still at 5
 };
 
-enum { firstCircuit = 7, numCircuits = 6 };
+enum { varshalCircuit, voldanoCircuit, orangeCircuit, numCircuits };
 
 inline const Circuit& getCircuit(int index)
 {
     constexpr double k = Circuit::k, M = Circuit::M, u = Circuit::u, n = Circuit::n, p = Circuit::p;
     static const Circuit circuits[numCircuits]
     {
-        // CLEAN: American black panel, two 12 inch, 6L6. Heavy feedback, enormous headroom
-        { 3, { { 400, 100*k, 1.5*k, 25*u, 0 }, { 400, 100*k, 1.5*k, 25*u, 0 }, { 400, 100*k, 820, 25*u, 0 } },
-          { {}, { 22*n, 3.3*M, 10*p, 220*k } }, 120*p, true, false,
-          { 250*k, 250*k, 10*k, 100*k, 250*p, 100*n, 47*n }, 0,
-          { V6L6, 14, 0.05, 88, 6, 5 }, -45, -13, 25, -6, 3 },
-
-        // VRUNCH: British early seventies, EL34, a treble booster kicking the front end
-        { 3, { { 340, 100*k, 2.7*k, 0.68*u, 0 }, { 340, 100*k, 820, 0.68*u, 0 }, { 340, 100*k, 820, 0, 0 } },
-          { { 22*n, 470*k, 500*p, 1*M }, { 22*n, 470*k, 470*p, 150*k } }, 250*p, false, true,
-          { 250*k, 1*M, 25*k, 33*k, 500*p, 22*n, 22*n }, 3.5,
-          { EL34, 6, 0.14, 102, 6, 5 }, -37.5, -15, 100, -5, 4 },
-
         // VARSHAL: British 800, cold clipper of 10k, EL34, light feedback
         { 3, { { 300, 100*k, 2.7*k, 0.68*u, 0 }, { 300, 100*k, 10*k, 0, 0 }, { 300, 100*k, 820, 0, 0 } },
           { { 22*n, 470*k, 470*p, 1*M }, { 22*n, 470*k, 470*p, 470*k } }, 1*n, false, true,
           { 220*k, 1*M, 22*k, 33*k, 470*p, 22*n, 22*n }, 0,
           { EL34, 7, 0.12, 104, 6, 5 }, -36, -14.3, 100, -5, 3 },
 
-        // VEAVY: American high gain with one valve more than the rest, very cold third stage, 6L6
-        { 5, { { 350, 220*k, 1.8*k, 1*u, 0 }, { 350, 100*k, 1.5*k, 0.68*u, 0 }, { 350, 100*k, 39*k, 0, 220*p },
-               { 350, 100*k, 1.5*k, 1*u, 0 }, { 350, 100*k, 1.5*k, 0, 0 } },
-          { { 22*n, 470*k, 470*p, 1*M }, { 22*n, 470*k, 100*p, 470*k }, { 22*n, 220*k, 0, 330*k }, { 22*n, 1*M, 22*p, 68*k } }, 220*p, false, true,
-          { 250*k, 1*M, 25*k, 47*k, 500*p, 22*n, 22*n }, 0,
-          { V6L6, 10, 0.07, 98, 7, 6 }, -38, -14, 600, -6, 4 },
-
-        // VESA: American dual channel, modern mode: no feedback, valve rectifier, big and loose
-        { 4, { { 360, 220*k, 1.8*k, 1*u, 0 }, { 360, 100*k, 1.8*k, 1*u, 0 }, { 360, 100*k, 39*k, 0, 680*p }, { 360, 220*k, 1.8*k, 1*u, 0 } },
-          { { 22*n, 680*k, 500*p, 250*k }, { 22*n, 470*k, 0, 1*M }, { 22*n, 220*k, 0, 330*k } }, 180*p, false, true,
-          { 250*k, 250*k, 25*k, 47*k, 680*p, 22*n, 22*n }, 0,
-          { V6L6, 0.5, 0.20, 86, 7, 6 }, -38, -12.5, 400, -3.5, 2.5 },
-
         // VOLDANO: the super lead overdrive, 39k cold clipper with 1 nF on its plate, strong feedback
         { 4, { { 360, 220*k, 1.8*k, 1*u, 0 }, { 350, 100*k, 1.8*k, 1*u, 0 }, { 350, 100*k, 39*k, 0, 1*n }, { 350, 220*k, 1.8*k, 1*u, 0 } },
           { { 22*n, 470*k, 2*n, 500*k }, { 22*n, 470*k, 0, 1*M }, { 22*n, 220*k, 0, 330*k } }, 1*n, false, true,
           { 250*k, 1*M, 25*k, 47*k, 470*p, 22*n, 22*n }, 0,
           { V6L6, 12, 0.09, 94, 6, 5 }, -39, -14.5, 400, -5, 4 },
+
+        // NO SMOKING: an orange British head, EL34, thick mids, three easy stages. No complete factory drawing
+        // with its values was found: built after the known habits of these heads, not part by part
+        { 3, { { 330, 100*k, 2.2*k, 4.7*u, 0 }, { 330, 100*k, 1.8*k, 1*u, 0 }, { 330, 100*k, 1.5*k, 0.68*u, 0 } },
+          { { 10*n, 470*k, 500*p, 1*M }, { 22*n, 470*k, 0, 470*k } }, 180*p, false, true,
+          { 250*k, 250*k, 50*k, 56*k, 470*p, 22*n, 47*n }, 0,
+          { EL34, 8, 0.14, 100, 6, 5 }, -37, -14.3, 100, -5, 4 },
     };
     return circuits[std::clamp(index, 0, numCircuits - 1)];
 }

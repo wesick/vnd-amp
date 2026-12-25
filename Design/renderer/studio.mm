@@ -202,12 +202,14 @@ int main(int argc, char** argv)
     while (std::cin >> scene >> variant >> angle >> glow >> W >> H >> N >> file)
         @autoreleasepool
         {
-            auto& pipe = pipes[scene * 100 + variant];
+            const bool grey = scene == 0 && angle == 180;      // the back of the amp: no room, plain grey paper
+            auto& pipe = pipes[(grey ? 1000 : 0) + scene * 100 + variant];
             static const int room[4] = { 10, 9, 7, 12 };
             if (! pipe)
             {
                 NSString* code = variant >= 13 ? [NSString stringWithFormat:@"#define SCENE %d\n#define VARIANT %d\n#define BASSAMP %d\n%@", scene, room[variant - 13], variant - 13, src]
                                               : [NSString stringWithFormat:@"#define SCENE %d\n#define VARIANT %d\n%@", scene, variant, src];
+                if (grey) code = [@"#define GREY\n" stringByAppendingString:code];
                 id<MTLLibrary> lib = [dev newLibraryWithSource:code options:nil error:&err];
                 if (! lib) { NSLog(@"%@", err); return 1; }
                 pipe = [dev newComputePipelineStateWithFunction:[lib newFunctionWithName:@"render"] error:&err];

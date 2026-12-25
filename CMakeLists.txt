@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Oldest supported macOS")
-project(VND_AMPS VERSION 0.9.0 LANGUAGES C CXX)
+project(VND_AMPS VERSION 0.10.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,7 +43,7 @@ juce_add_plugin(VND_AMPS
 juce_generate_juce_header(VND_AMPS)
 
 # Pictures made by Design/renderer/render-all.sh
-file(GLOB_RECURSE VND_PICTURES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/*.jpg")
+file(GLOB_RECURSE VND_PICTURES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Assets/*.jpg" "${CMAKE_CURRENT_SOURCE_DIR}/Assets/*.png")
 juce_add_binary_data(VND_ASSETS SOURCES ${VND_PICTURES})
 set_target_properties(VND_ASSETS PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
