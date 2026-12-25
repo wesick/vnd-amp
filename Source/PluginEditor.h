@@ -6,6 +6,7 @@
 #include "gui/Screens.h"
 #include "gui/BassParts.h"
 #include "gui/CabView.h"
+#include "gui/PresetParts.h"
 
 /** Everything is laid out once at 1410 x 780 and scaled with the window. */
 class MainPanel : public juce::Component,
@@ -29,6 +30,9 @@ public:
     /** One picture of the animation; the time is in seconds. */
     void animate(double now);
     juce::Component& stagePicture() { return picture; }      // for the tests
+    juce::ComboBox& presetList() { return presets; }         // for the tests
+    PresetDialog& presetCard() { return presetDialog; }      // for the tests
+    void askPresetName();                                    // SAVE AS NEW
 
 private:
     struct Page : juce::Component { Page() { setInterceptsMouseClicks(false, true); } };
@@ -47,6 +51,11 @@ private:
     void chooseSide(int side);
     void showPage(int which, bool shown);
     void fillPresets();
+    int presetIdNow() const;
+    void applyPresetId(int id);
+    void savePressed();
+    void askRename(const juce::String&);
+    void askDelete(const juce::String&);
     void makeBassControls();
     void makeBackdrop();
     /** The guitar's Cab / IR tab takes the whole window under the top row, toolbar included. */
@@ -95,9 +104,12 @@ private:
     juce::TextButton updateKey;
     vnd::update::State updateShown = vnd::update::State::quiet;
 
-    juce::ComboBox presets;
-    std::vector<int> presetOrder;
-    juce::TextButton previousPreset { "<" }, nextPreset { ">" };
+    PresetBox presets;
+    std::vector<int> presetOrder;               // the ids of the list, in order
+    juce::StringArray userPresets;              // ids from firstUserId
+    static constexpr int firstUserId = 1000;
+    juce::TextButton previousPreset { "<" }, nextPreset { ">" }, saveKey { "SAVE" };
+    PresetDialog presetDialog;
     TurnButton turnLeft { false }, turnRight { true };
     juce::TextButton pedalsKey { "Pedals" };
     juce::ToggleButton gateOn { "NOISE GATE" }, palmOn { "PALM MUTE" }, valveOn { "VALVE POWER" };

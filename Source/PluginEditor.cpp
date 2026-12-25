@@ -6,7 +6,7 @@ constexpr int toolTop = 678, toolKnobSize = 48;
 
 const juce::Rectangle<int> inMeter { 98, toolTop + 26, 7, 48 }, outMeter { 1302, toolTop + 26, 7, 48 }, palmMeter { 529, toolTop + 26, 7, 48 },
                            pitchValue { 915, toolTop + 28, 58, 32 }, toolPlate { 20, toolTop, 1370, 94 },
-                           logoPlate { 20, 16, 150, 48 }, centrePlate { 375, 16, 660, 48 }, sidePlate { 1240, 16, 150, 48 };
+                           logoPlate { 20, 16, 150, 48 }, centrePlate { 340, 16, 730, 48 }, sidePlate { 1240, 16, 150, 48 };
 
 void plate(juce::Graphics& g, juce::Rectangle<int> area, float round, juce::uint32 colour)
 {
@@ -90,8 +90,12 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     // Top bar
     fillPresets();
     presets.setTextWhenNothingSelected("Presets");
-    presets.onChange = [this] { processor.applyPreset(presets.getSelectedId() - 1); };
-    previousPreset.setBounds(385, 23, 34, 34); presets.setBounds(422, 23, 236, 34); nextPreset.setBounds(661, 23, 34, 34);
+    presets.onChange = [this] { applyPresetId(presets.getSelectedId()); };
+    presets.onOpen = [this] { fillPresets(); };
+    previousPreset.setBounds(350, 23, 34, 34); presets.setBounds(387, 23, 230, 34); nextPreset.setBounds(620, 23, 34, 34);
+    saveKey.setBounds(660, 23, 64, 34);
+    saveKey.onClick = [this] { savePressed(); };
+    addAndMakeVisible(saveKey);
     previousPreset.onClick = [this] { stepPreset(-1); };
     nextPreset.onClick = [this] { stepPreset(1); };
     for (auto* c : std::initializer_list<juce::Component*> { &presets, &previousPreset, &nextPreset }) addAndMakeVisible(c);
@@ -100,13 +104,13 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     {
         auto* b = viewTabs.add(new juce::TextButton(viewNames[i]));
         b->getProperties().set("tab", true);
-        b->setBounds(i == 0 ? 714 : 924, 23, 100, 34);
+        b->setBounds(i == 0 ? 745 : 955, 23, 100, 34);
         b->onClick = [this, i] { turnTo(i); };
         addAndMakeVisible(b);
     }
     viewTabs[0]->setToggleState(true, juce::dontSendNotification);
     pedalsKey.getProperties().set("tab", true);
-    pedalsKey.setBounds(819, 23, 100, 34);
+    pedalsKey.setBounds(850, 23, 100, 34);
     pedalsKey.onClick = [this] { turnTo(view == stage::pedals ? stage::front : stage::pedals); };
     addAndMakeVisible(pedalsKey);
     turnLeft.setBounds(14, 318, 44, 44);
@@ -182,6 +186,8 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     addChildComponent(tag);
     startScreen.onChoose = [this](int side) { chooseSide(side); };
     addChildComponent(startScreen);
+    presetDialog.setBounds(getLocalBounds());
+    addChildComponent(presetDialog);
 
     showSide(processor.isBass());
     animate(-1);
@@ -244,10 +250,81 @@ void MainPanel::choose(const char* id, float plainValue)
 
 void MainPanel::stepPreset(int by)
 {
+    fillPresets();
     const int n = (int) presetOrder.size();
-    const auto at = std::find(presetOrder.begin(), presetOrder.end(), processor.currentPreset.load());
+    const auto at = std::find(presetOrder.begin(), presetOrder.end(), presetIdNow());
     const int now = at == presetOrder.end() ? 0 : (int) (at - presetOrder.begin());
-    processor.applyPreset(presetOrder[(size_t) ((now + by + n) % n)]);
+    applyPresetId(presetOrder[(size_t) ((now + by + n) % n)]);
+}
+
+int MainPanel::presetIdNow() const
+{
+    if (const auto name = processor.getUserPresetName(); name.isNotEmpty())
+        if (const int i = userPresets.indexOf(name); i >= 0) return firstUserId + i;
+    return processor.currentPreset.load() + 1;
+}
+
+void MainPanel::applyPresetId(int id)
+{
+    if (id >= firstUserId) { if (id - firstUserId < userPresets.size()) processor.loadUserPreset(userPresets[id - firstUserId]); }
+    else if (id > 0) processor.applyPreset(id - 1);
+    presetShown = -2;
+}
+
+/** A new sound goes straight to the name; a saved one can also be replaced, renamed or deleted. */
+void MainPanel::savePressed()
+{
+    const auto name = processor.getUserPresetName();
+    if (name.isEmpty() || ! VND_AMPSAudioProcessor::userPresetExists(name)) { askPresetName(); return; }
+
+    juce::PopupMenu menu;
+    menu.setLookAndFeel(&look);
+    menu.addItem(1, "Save over \"" + name + "\"");
+    menu.addItem(2, "Save as new preset...");
+    menu.addSeparator();
+    menu.addItem(3, "Rename...");
+    menu.addItem(4, "Delete...");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(saveKey),
+                       [safe = juce::Component::SafePointer<MainPanel>(this), name](int chosen)
+    {
+        if (safe == nullptr) return;
+        if (chosen == 1) { safe->processor.saveUserPreset(name); safe->fillPresets(); }
+        if (chosen == 2) safe->askPresetName();
+        if (chosen == 3) safe->askRename(name);
+        if (chosen == 4) safe->askDelete(name);
+    });
+}
+
+void MainPanel::askPresetName()
+{
+    presetDialog.open("Name your preset", "SAVE", true, processor.getUserPresetName(),
+                      [this](const juce::String& typed)
+                      {
+                          const auto error = processor.saveUserPreset(typed);
+                          if (error.isEmpty()) { fillPresets(); presetShown = -2; }
+                          return error;
+                      },
+                      [](const juce::String& typed) { return VND_AMPSAudioProcessor::userPresetExists(typed); });
+}
+
+void MainPanel::askRename(const juce::String& name)
+{
+    presetDialog.open("Rename \"" + name + "\"", "RENAME", true, name, [this, name](const juce::String& typed)
+    {
+        const auto error = processor.renameUserPreset(name, typed);
+        if (error.isEmpty()) { fillPresets(); presetShown = -2; }
+        return error;
+    });
+}
+
+void MainPanel::askDelete(const juce::String& name)
+{
+    presetDialog.open("Delete the preset \"" + name + "\"?", "DELETE", false, {}, [this, name](const juce::String&)
+    {
+        const auto error = processor.deleteUserPreset(name);
+        if (error.isEmpty()) { fillPresets(); presetShown = -2; }
+        return error;
+    });
 }
 
 /** Everything that only the bass side has: its knobs, pedals and toolbar controls. */
@@ -316,17 +393,23 @@ void MainPanel::fillPresets()
     while (! names[firstBass].startsWith("Bass - ")) ++firstBass;
     presets.clear(juce::dontSendNotification);
     presetOrder.clear();
-    const auto add = [&](int index) { presets.addItem(names[index], index + 1); presetOrder.push_back(index); };
-    add(0);
-    if (bass) { for (int i = firstBass; i < names.size(); ++i) add(i); return; }
-    presets.addSectionHeading("V AMPS");
-    for (int i = 1; i < firstBass; ++i) add(i);
+    const auto add = [&](const juce::String& name, int id) { presets.addItem(name, id); presetOrder.push_back(id); };
+    add(names[0], 1);
+    userPresets = VND_AMPSAudioProcessor::getUserPresetNames(bass);
+    if (! userPresets.isEmpty())
+    {
+        presets.addSectionHeading("MY PRESETS");
+        for (int i = 0; i < userPresets.size(); ++i) add(userPresets[i], firstUserId + i);
+    }
+    presets.addSectionHeading(bass ? "V BASS" : "V AMPS");
+    for (int i = bass ? firstBass : 1; i < (bass ? names.size() : firstBass); ++i) add(names[i], i + 1);
+    presets.setSelectedId(presetIdNow(), juce::dontSendNotification);
 }
 
 void MainPanel::chooseSide(int side)
 {
     processor.sideChosen = true;
-    if ((side == 1) != processor.isBass()) processor.currentPreset = -1;
+    if ((side == 1) != processor.isBass()) processor.forgetPreset();
     choose("side", (float) side);
     showSide(side == 1);
     startScreen.setVisible(false);
@@ -401,7 +484,7 @@ void MainPanel::chooseAmp(int newModel)
         if (newModel != model)
             for (const char* id : { "b_gain", "b_clean", "b_bass", "b_loMid", "b_mid", "b_hiMid", "b_treble", "b_presence", "b_master",
                                     "b_midFreq", "b_dirty", "b_ultraHi", "b_ultraLo", "b_bassCut", "b_power" }) restart(id);
-        if (newModel != model) processor.currentPreset = -1;
+        if (newModel != model) processor.forgetPreset();
         choose("b_model", (float) (newModel - firstBassPicture));
         return;
     }
@@ -409,7 +492,7 @@ void MainPanel::chooseAmp(int newModel)
     if (cab == vnd::matchingCab(model) && newModel != model) choose("cabType", (float) vnd::matchingCab(newModel));
     if (newModel != model)
     {
-        processor.currentPreset = -1;      // no longer the sound of that preset
+        processor.forgetPreset();      // no longer the sound of that preset
         // Every knob in the middle. The reverb and the BRIGHT key go back to how a new plugin has them
         for (const char* id : { "gain", "bass", "mid", "treble", "presence", "depth", "master", "drive", "hiMid" }) choose(id, 5.0f);
         choose("tight", 100.0f);           // the middle of its travel
@@ -524,10 +607,14 @@ void MainPanel::animate(double now)
     if (cabView.isVisible()) cabView.refresh();
     showUpdate();
     for (auto* k : { micPos[0], micDist[0], micPos[1], micDist[1] }) if (k != nullptr && k->isEnabled() == cabScreen.isUsingIR()) { k->setEnabled(! cabScreen.isUsingIR()); k->repaint(); }
-    if (const int preset = processor.currentPreset; preset != presetShown)
+    // A session may bring back a preset that was saved after the list was filled
+    if (const auto name = processor.getUserPresetName(); name.isNotEmpty() && ! userPresets.contains(name)
+        && VND_AMPSAudioProcessor::userPresetExists(name))
+        fillPresets();
+    if (const int preset = presetIdNow(); preset != presetShown)
     {
         presetShown = preset;
-        presets.setSelectedId(preset + 1, juce::dontSendNotification);
+        presets.setSelectedId(preset, juce::dontSendNotification);
     }
     if (const int pitch = (int) get("pitch"); pitch != pitchShown) { pitchShown = pitch; repaint(pitchValue); }
     for (int i = 0; i < qualityKeys.size(); ++i) qualityKeys[i]->setToggleState(i == (int) get("quality"), juce::dontSendNotification);
@@ -616,7 +703,7 @@ void MainPanel::paintTop(juce::Graphics& g)
     plate(g, logoPlate, 24, 0xc4141416); plate(g, centrePlate, 24, 0xc4141416); plate(g, sidePlate, 24, 0xc4141416);
     g.setColour(juce::Colours::white); g.setFont(uiFont(15, true, 0.08f));
     g.drawText("VND AMPS", logoPlate, juce::Justification::centred);
-    g.setColour(juce::Colours::white.withAlpha(0.18f)); g.fillRect(705, 28, 1, 24);
+    g.setColour(juce::Colours::white.withAlpha(0.18f)); g.fillRect(735, 28, 1, 24);
 }
 
 void MainPanel::paint(juce::Graphics& g)

@@ -661,6 +661,7 @@ void VND_AMPSAudioProcessor::applyPreset(int index)
     if (! juce::isPositiveAndBelow(index, (int) getPresets().size())) return;
     const auto& preset = getPresets()[(size_t) index];
     currentPreset = index;
+    setUserPresetName({});
 
     bool bassPreset = false;
     for (const auto& [name, plain] : preset.values) { juce::ignoreUnused(plain); bassPreset = bassPreset || juce::String(name).startsWith("b_"); }
@@ -752,12 +753,13 @@ juce::File VND_AMPSAudioProcessor::getUserIRFile() const
 }
 
 //==============================================================================
-void VND_AMPSAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+juce::ValueTree VND_AMPSAudioProcessor::writeState()
 {
     auto state = parameters.copyState();
     state.setProperty("preset", currentPreset.load(), nullptr);
     state.setProperty("knobs", knobVersion, nullptr);
     state.setProperty("sideChosen", sideChosen.load(), nullptr);
+    state.setProperty("userPreset", getUserPresetName(), nullptr);
     {
         const juce::ScopedLock sl(irLock);
         if (! userIR.samples.empty())
@@ -770,7 +772,12 @@ void VND_AMPSAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
             state.appendChild(ir, nullptr);
         }
     }
-    if (auto xml = state.createXml()) copyXmlToBinary(*xml, destData);
+    return state;
+}
+
+void VND_AMPSAudioProcessor::getStateInformation(juce::MemoryBlock& destData)
+{
+    if (auto xml = writeState().createXml()) copyXmlToBinary(*xml, destData);
 }
 
 void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInBytes)
@@ -781,6 +788,18 @@ void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInByt
     auto state = juce::ValueTree::fromXml(*xml);
     currentPreset = state.getProperty("preset", -1);
     sideChosen = (bool) state.getProperty("sideChosen", true);      // older sessions are guitar sessions
+    setUserPresetName(state.getProperty("userPreset", "").toString());
+    auto loaded = readState(state);
+    {
+        const juce::ScopedLock sl(irLock);
+        userIR = std::move(loaded);
+        cabinetDirty = true;
+    }
+    parameters.replaceState(state);
+}
+
+VND_AMPSAudioProcessor::UserIR VND_AMPSAudioProcessor::readState(juce::ValueTree& state)
+{
     if ((int) state.getProperty("knobs", 1) < 2)
     {
         // The knob goes to where the amp distorts as much as it did
@@ -826,11 +845,6 @@ void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInByt
         }
         state.removeChild(ir, nullptr);
     }
-    {
-        const juce::ScopedLock sl(irLock);
-        userIR = std::move(loaded);
-        cabinetDirty = true;
-    }
     // Sessions from before there were two microphones
     if (! state.getChildWithProperty("id", "mic1Type").isValid())
     {
@@ -856,7 +870,164 @@ void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInByt
         put("mic2Pos", saved("micPos", 30));
         put("mic2Dist", saved("micDist", 10));
     }
-    parameters.replaceState(state);
+    return loaded;
+}
+
+//==============================================================================
+namespace
+{
+juce::File presetFolderOverride;
+const char* const presetEnding = ".vndpreset";
+
+juce::File presetFile(const juce::String& cleanName)
+{
+    return VND_AMPSAudioProcessor::userPresetFolder().getChildFile(cleanName + presetEnding);
+}
+}
+
+juce::File VND_AMPSAudioProcessor::userPresetFolder()
+{
+    if (presetFolderOverride != juce::File()) return presetFolderOverride;
+    auto base = juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory);
+   #if JUCE_MAC
+    base = base.getChildFile("Application Support");
+   #endif
+    return base.getChildFile("VND").getChildFile("VND AMPS").getChildFile("Presets");
+}
+
+void VND_AMPSAudioProcessor::setUserPresetFolder(const juce::File& folder) { presetFolderOverride = folder; }
+
+juce::String VND_AMPSAudioProcessor::cleanPresetName(const juce::String& typed)
+{
+    auto name = juce::File::createLegalFileName(typed.trim()).substring(0, 40).trim();
+    while (name.endsWithChar('.') || name.startsWithChar('.')) name = name.trimCharactersAtStart(".").trimCharactersAtEnd(".").trim();
+    // Names that Windows keeps for itself
+    const auto stem = name.upToFirstOccurrenceOf(".", false, false).toUpperCase();
+    if (juce::StringArray { "CON", "PRN", "AUX", "NUL" }.contains(stem)
+        || (stem.length() == 4 && (stem.startsWith("COM") || stem.startsWith("LPT")) && juce::CharacterFunctions::isDigit(stem[3])))
+        return {};
+    return name;
+}
+
+bool VND_AMPSAudioProcessor::userPresetExists(const juce::String& name)
+{
+    const auto clean = cleanPresetName(name);
+    return clean.isNotEmpty() && presetFile(clean).existsAsFile();
+}
+
+juce::StringArray VND_AMPSAudioProcessor::getUserPresetNames(bool bassSide)
+{
+    juce::StringArray names;
+    for (const auto& file : userPresetFolder().findChildFiles(juce::File::findFiles, false, juce::String("*") + presetEnding))
+    {
+        const auto xml = juce::parseXML(file);
+        if (xml == nullptr || ! xml->hasTagName("VND_PARAMS")) continue;
+        bool isBassPreset = false;
+        for (const auto* child : xml->getChildWithTagNameIterator("PARAM"))
+            if (child->getStringAttribute("id") == "side") isBassPreset = child->getDoubleAttribute("value") > 0.5;
+        // The file name is what counts, so that a file renamed by hand still loads
+        if (isBassPreset == bassSide) names.add(file.getFileNameWithoutExtension());
+    }
+    names.sortNatural();
+    return names;
+}
+
+juce::String VND_AMPSAudioProcessor::getUserPresetName() const
+{
+    const juce::ScopedLock sl(irLock);
+    return userPresetName;
+}
+
+void VND_AMPSAudioProcessor::setUserPresetName(const juce::String& name)
+{
+    const juce::ScopedLock sl(irLock);
+    userPresetName = name;
+}
+
+juce::String VND_AMPSAudioProcessor::saveUserPreset(const juce::String& typed)
+{
+    const auto name = cleanPresetName(typed);
+    if (name.isEmpty()) return "Please type a different name.";
+    if (userPresetFolder().createDirectory().failed()) return "The presets folder could not be made.";
+
+    const auto before = getUserPresetName();
+    const int factory = currentPreset.load();
+    currentPreset = -1;
+    setUserPresetName(name);
+    const auto xml = writeState().createXml();
+    if (xml == nullptr || ! xml->writeTo(presetFile(name)))
+    {
+        currentPreset = factory;
+        setUserPresetName(before);
+        return "The preset could not be saved.";
+    }
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    return {};
+}
+
+juce::String VND_AMPSAudioProcessor::loadUserPreset(const juce::String& name)
+{
+    const juce::String failed("This preset could not be read.");
+    const auto xml = juce::parseXML(presetFile(name));
+    if (xml == nullptr || ! xml->hasTagName(parameters.state.getType())) return failed;
+    auto state = juce::ValueTree::fromXml(*xml);
+    auto ir = readState(state);
+
+    const auto side = state.getChildWithProperty("id", "side");
+    const bool bassPreset = side.isValid() && (double) side["value"] > 0.5;
+    if (bassPreset != isBass()) return failed;
+    if (! ir.samples.empty())
+    {
+        const juce::ScopedLock sl(irLock);
+        userIR = std::move(ir);
+        cabinetDirty = true;
+    }
+
+    for (auto* p : getParameters())
+    {
+        auto* ranged = dynamic_cast<juce::RangedAudioParameter*>(p);
+        if (ranged == nullptr) continue;
+        const auto id = ranged->getParameterID();
+        // These belong to the guitar, the interface and the computer, not to the sound
+        if (id == "inGain" || id == "inMode" || id == "quality" || id == "side") continue;
+        const bool shared = id.startsWith("gate") || id.startsWith("mic") || id == "output" || id == "pitch";
+        if (! shared && id.startsWith("b_") != bassPreset) continue;
+
+        // A knob that did not exist when the preset was saved goes to its default
+        const auto child = state.getChildWithProperty("id", id);
+        const float v = child.isValid() ? ranged->convertTo0to1((float) (double) child["value"]) : ranged->getDefaultValue();
+        if (std::abs(ranged->getValue() - v) < 1.0e-6f) continue;
+        ranged->beginChangeGesture();
+        ranged->setValueNotifyingHost(v);
+        ranged->endChangeGesture();
+    }
+    currentPreset = -1;
+    setUserPresetName(name);
+    updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
+    return {};
+}
+
+juce::String VND_AMPSAudioProcessor::renameUserPreset(const juce::String& from, const juce::String& typed)
+{
+    const auto name = cleanPresetName(typed);
+    if (name.isEmpty()) return "Please type a different name.";
+    const auto source = presetFile(from), target = presetFile(name);
+    if (! source.existsAsFile()) return "This preset is no longer there.";
+    if (source != target && target.existsAsFile()) return "There is already a preset with this name.";
+    // Through a third name, so that changing only capital letters works too
+    const auto between = source.getSiblingFile("renaming.tmp");
+    if (! source.moveFileTo(between)) return "The preset could not be renamed.";
+    if (! between.moveFileTo(target)) { between.moveFileTo(source); return "The preset could not be renamed."; }
+    if (getUserPresetName() == from) setUserPresetName(name);
+    return {};
+}
+
+juce::String VND_AMPSAudioProcessor::deleteUserPreset(const juce::String& name)
+{
+    const auto file = presetFile(name);
+    if (file.existsAsFile() && ! file.moveToTrash() && ! file.deleteFile()) return "The preset could not be deleted.";
+    if (getUserPresetName() == name) setUserPresetName({});
+    return {};
 }
 
 juce::AudioProcessorEditor* VND_AMPSAudioProcessor::createEditor()

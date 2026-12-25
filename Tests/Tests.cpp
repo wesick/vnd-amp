@@ -1274,6 +1274,18 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
     };
     run(0.1); save("0-start");
     p.sideChosen = true;
+    {
+        const auto mine = folder.getChildFile("presets");
+        mine.deleteRecursively();
+        VND_AMPSAudioProcessor::setUserPresetFolder(mine);
+        p.applyPreset(presetNamed("Varshal - Hot Lead"));
+        p.saveUserPreset("My Lead"); p.saveUserPreset("Vandal Riff");
+        run(0.3); save("p1-saved");
+        panel.askPresetName(); run(0.1); save("p2-name"); panel.presetCard().setVisible(false);
+        mine.deleteRecursively();
+        VND_AMPSAudioProcessor::setUserPresetFolder({});
+        p.applyPreset(0);
+    }
     p.applyPreset(presetNamed("V65 - Stage Metal")); render(p, palmMutes(0.4)); run(1.2); save("1-amp");
     panel.turnTo(1); save("3-cab-at-once"); run(1); save("3-cab");
     p.applyPreset(presetNamed("Varshal - Hot Lead")); set(p, "delayOn", 1); panel.turnTo(2); run(1); save("5-pedals");
@@ -1448,19 +1460,87 @@ static void testVender(VND_AMPSAudioProcessor& p)
 
 }
 
+/** The player's own presets: saved by name, there again after a restart, renamed, deleted. */
+static void testUserPresets()
+{
+    std::cout << "My presets\n";
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("vnd-presets-test", "");
+    VND_AMPSAudioProcessor::setUserPresetFolder(folder);
+    const auto value = [](VND_AMPSAudioProcessor& p, const char* id) { return p.parameters.getRawParameterValue(id)->load(); };
+    const auto near = [](float a, float b) { return std::abs(a - b) < 0.02f; };
+    const juce::String name = juce::String::fromUTF8("\xce\x9f \xce\xae\xcf\x87\xce\xbf\xcf\x82 \xce\xbc\xce\xbf\xcf\x85 1");   // Greek letters
+    {
+        VND_AMPSAudioProcessor p;
+        p.applyPreset(presetNamed("Varshal - Hot Lead"));
+        set(p, "gain", 3.3f); set(p, "output", -4); set(p, "pitch", -2); set(p, "delayOn", 1); set(p, "inGain", 6);
+        check(VND_AMPSAudioProcessor::getUserPresetNames(false).isEmpty(), "no presets of my own at first");
+        check(p.saveUserPreset("   ").isNotEmpty() && p.saveUserPreset("CON").isNotEmpty(), "a name that cannot be a file is refused");
+        check(p.saveUserPreset(name).isEmpty() && p.getUserPresetName() == name, "a preset is saved under its name");
+    }
+    VND_AMPSAudioProcessor p;       // as after closing and opening the host
+    check(VND_AMPSAudioProcessor::getUserPresetNames(false) == juce::StringArray { name }, "it is in the list of a new plugin");
+    check(VND_AMPSAudioProcessor::getUserPresetNames(true).isEmpty(), "a guitar preset is not offered to the bass");
+    set(p, "inGain", -3); set(p, "quality", 1); set(p, "b_gain", 8);
+    check(p.loadUserPreset(name).isEmpty(), "it loads");
+    check(near(value(p, "gain"), 3.3f) && near(value(p, "output"), -4) && near(value(p, "pitch"), -2) && value(p, "delayOn") > 0.5f
+              && (int) value(p, "model") == vnd::varshal, "the sound comes back");
+    check(near(value(p, "inGain"), -3) && value(p, "quality") > 0.5f && near(value(p, "b_gain"), 8), "input level, quality and the bass side stay");
+
+    juce::MemoryBlock session; p.getStateInformation(session);
+    VND_AMPSAudioProcessor reopened; reopened.setStateInformation(session.getData(), (int) session.getSize());
+    check(reopened.getUserPresetName() == name, "a project remembers which preset it uses");
+
+    p.applyPreset(0);
+    check(p.getUserPresetName().isEmpty(), "a factory preset takes the name away");
+    p.loadUserPreset(name); set(p, "gain", 7); p.saveUserPreset(name); p.applyPreset(0); p.loadUserPreset(name);
+    check(near(value(p, "gain"), 7) && VND_AMPSAudioProcessor::getUserPresetNames(false).size() == 1, "saving over replaces it");
+
+    check(p.renameUserPreset(name, "Lead").isEmpty() && p.getUserPresetName() == "Lead"
+              && VND_AMPSAudioProcessor::getUserPresetNames(false) == juce::StringArray { "Lead" }, "rename");
+    check(p.renameUserPreset("Lead", "LEAD").isEmpty() && VND_AMPSAudioProcessor::getUserPresetNames(false) == juce::StringArray { "LEAD" }, "rename changing only capitals");
+    set(p, "gain", 2); p.saveUserPreset("Crunch");
+    check(p.renameUserPreset("Crunch", "LEAD").isNotEmpty(), "rename does not replace another preset");
+
+    {
+        std::unique_ptr<juce::AudioProcessorEditor> editor(p.createEditor());
+        auto& panel = dynamic_cast<VND_AMPSAudioProcessorEditor&>(*editor).panel;
+        p.sideChosen = true;
+        auto& list = panel.presetList();
+        panel.animate(1);
+        check(list.getText() == "Crunch", "the window shows the preset in use");
+        for (int i = 0; i < list.getNumItems(); ++i)
+            if (list.getItemText(i) == "LEAD") list.setSelectedId(list.getItemId(i), juce::sendNotificationSync);
+        check(p.getUserPresetName() == "LEAD" && near(value(p, "gain"), 7), "choosing it in the list loads it");
+        panel.askPresetName();
+        panel.presetCard().name.setText("Crunch", false);
+        panel.presetCard().accept();
+        check(panel.presetCard().isVisible() && panel.presetCard().ok.getButtonText() == "REPLACE", "an existing name asks first");
+        panel.presetCard().accept(); panel.animate(2);
+        check(! panel.presetCard().isVisible() && list.getText() == "Crunch", "then replaces it");
+        p.loadUserPreset("LEAD"); p.loadUserPreset("Crunch");
+        check(near(value(p, "gain"), 7), "with the new sound");
+    }
+
+    check(p.deleteUserPreset("Crunch").isEmpty() && p.getUserPresetName().isEmpty()
+              && VND_AMPSAudioProcessor::getUserPresetNames(false) == juce::StringArray { "LEAD" }, "delete");
+    check(p.loadUserPreset("Crunch").isNotEmpty(), "a preset that is gone says so");
+    folder.deleteRecursively();
+    VND_AMPSAudioProcessor::setUserPresetFolder({});
+}
+
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
     // Every group starts with a fresh plugin, so none can leave its settings to the next
     std::unique_ptr<VND_AMPSAudioProcessor> plugin(new VND_AMPSAudioProcessor());
-    // One group per process, so they can run side by side: tests 0..20, demos <folder>, gui <folder>
+    // One group per process, so they can run side by side: tests 0..21, demos <folder>, gui <folder>
     const juce::String what = argc > 1 ? argv[1] : "all";
     const std::vector<std::function<void()>> tests
     {
         [] { testToneStack(); }, [&] { testModels(*plugin); }, [&] { testAliasing(*plugin); }, [&] { testGate(*plugin); }, [&] { testPalm(*plugin); },
         [&] { testWidth(*plugin); }, [&] { testStateAndIR(*plugin); }, [&] { testClicksAndSpeed(*plugin); }, [&] { testExtremes(*plugin); },
         [&] { testVoicing(*plugin); }, [&] { testKnobs(*plugin); }, [&] { testPedalsAndRoom(*plugin); }, [&] { testPitchAndTuner(*plugin); }, [&] { testValves(*plugin); }, [&] { testMetal(*plugin); },
-        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); }, [&] { testVender(*plugin); }, [&] { testMics(*plugin); },
+        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); }, [&] { testVender(*plugin); }, [&] { testMics(*plugin); }, [] { testUserPresets(); },
     };
     for (size_t i = 0; i < tests.size(); ++i)
         if (what == "all" || what == juce::String((int) i))

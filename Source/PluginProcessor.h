@@ -46,6 +46,25 @@ public:
     static juce::StringArray getPresetNames();
     void applyPreset(int index);
 
+    // The player's own presets: one file each, outside the plugin, so they survive updates
+    static juce::File userPresetFolder();
+    /** For the tests only: keeps them away from the real presets. */
+    static void setUserPresetFolder(const juce::File&);
+    /** The names of the saved presets of the guitar or the bass side, in alphabetical order. */
+    static juce::StringArray getUserPresetNames(bool bassSide);
+    /** The name as it will be saved, or empty if it cannot be used. */
+    static juce::String cleanPresetName(const juce::String&);
+    static bool userPresetExists(const juce::String& name);
+    /** These return an empty string, or a message for the user. Saving replaces a preset of the same name. */
+    juce::String saveUserPreset(const juce::String& name);
+    juce::String loadUserPreset(const juce::String& name);
+    juce::String renameUserPreset(const juce::String& from, const juce::String& to);
+    juce::String deleteUserPreset(const juce::String& name);
+    /** The saved preset that is loaded now, or empty. */
+    juce::String getUserPresetName() const;
+    /** The sound no longer belongs to any preset. */
+    void forgetPreset() { currentPreset = -1; setUserPresetName({}); }
+
     /** Loads a WAV/AIFF impulse response and switches the cabinet to it.
         Returns an empty string, or a message for the user. */
     juce::String loadUserIR(const juce::File&);
@@ -129,6 +148,12 @@ private:
         double rate = 0;
         std::vector<float> samples;
     };
+    /** Everything that a session or a preset file keeps. */
+    juce::ValueTree writeState();
+    /** Brings a saved state up to date and takes the impulse response out of it. */
+    UserIR readState(juce::ValueTree&);
+    void setUserPresetName(const juce::String&);
+    juce::String userPresetName;       // guarded by irLock
     UserIR userIR;
     juce::CriticalSection irLock;
     std::atomic<bool> cabinetDirty { true };
