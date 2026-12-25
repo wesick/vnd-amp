@@ -4,21 +4,26 @@
 #include "Tube.h"
 #include <array>
 
-/** The bass side: four amps from clean to dirty and the two preamp pedals in front of them.
+/** The bass side: four amps and the two preamp pedals in front of them.
     Knobs are all 0..10 and each step changes the sound by a small, even amount. */
 namespace vnd
 {
-enum BassModel { crystal, picker, growl, gritSmash, numBassModels };
+/** violet: our own, a clean and a dirty voice (ideas borrowed from a Laney Richter preamp).
+    surgeon: after the 1972 Ampeg SVT preamp drawing. muddy: after an Orange AD200B preamp tracing.
+    grave: for black and death metal, after the Gallien-Krueger 800RB preamp (hi boost, mid contour) with a
+    dirt stage of our own that leaves the bottom clean.
+    Tone controls are filters set to the ranges of those circuits, not a part by part model. */
+enum BassModel { violet, surgeon, muddy, grave, numBassModels };
 enum BassValve { bassValveStock, v6550, vKT88, vBass6L6, bassValveOff };
 
 struct BassSettings
 {
-    double gain = 5, blend = 5, bass = 5, loMid = 5, hiMid = 5, treble = 5, drive = 5, master = 5;
-    double darkOn = 0, darkLevel = 5, darkBlend = 6, darkDrive = 4, darkLow = 5, darkLoMid = 5, darkHiMid = 5, darkTreble = 5,
-           darkAttack = 1, darkGrunt = 1;                                // switches: 0 cut, 1 flat, 2 boost
-    double preOn = 0, prePre = 4, preBuzz = 5, prePunch = 5, preCrunch = 5, preDrive = 4, preLow = 5, preHigh = 5, preLevel = 5;
+    double gain = 5, clean = 5, bass = 5, loMid = 5, mid = 5, hiMid = 5, treble = 5, presence = 5, master = 5,
+           midFreq = 1,                                                  // 220, 800, 3000 Hz
+           dirty = 1, ultraHi = 0, ultraLo = 0, bassCut = 0, power = 1;  // switches
+    double drvOn = 0, drvDrive = 4, drvBlend = 5, drvTone = 5, drvLevel = 5;      // the DRIVE pedal
 
-    static constexpr int count = 27;
+    static constexpr int count = 20;
     double* begin() { return &gain; }
     const double* begin() const { return &gain; }
 
@@ -85,10 +90,9 @@ public:
 
     void reset()
     {
-        ampSplit.reset(); darkSplit.reset(); preSplit.reset();
-        for (auto* f : { &deep, &soft, &dirtPre, &dirtVoice, &dirtTop, &eqLow, &eqLoMid, &eqHiMid, &eqTreble,
-                         &valveLow, &valveMid, &valveHigh, &gruntHp, &attackShelf, &darkTop, &darkLow, &darkLoMid, &darkHiMid, &darkTreble,
-                         &preBuzz, &prePunch, &preCrunch, &preScoop, &preTop, &preLow, &preHigh })
+        ampSplit.reset(); drvSplit.reset();
+        for (auto* f : { &deep, &soft, &dirtPre, &dirtVoice, &dirtTop, &eqLow, &eqLoMid, &eqHiMid, &eqTreble, &eqPresence, &eqSwitchA, &eqSwitchB, &eqSwitchC, &mud, &snap,
+                         &valveLow, &valveMid, &valveHigh, &drvTop })
             f->reset();
         for (auto& d : dc) d.reset();
         power.reset();
@@ -96,43 +100,96 @@ public:
 
     void update(int newModel, int newValve, const BassSettings& s)
     {
-        struct Voice
-        {
-            int stages;
-            double minDb, maxDb;                   // dirt, spread evenly over the DRIVE knob
-            double tightHz;                        // lows that go round the dirt
-            double preHz, preQ, preDb, voiceHz, voiceDb, topHz, dirtDb, trimDb;
-        };
-        static const Voice voices[numBassModels]
-        {
-            { 1, -14,  10,  90, 2000, 0.7, 1.0,   70,  1.5,  7000, 0.0,   0.0 },     // Crystal Clarity
-            { 2,  -4,  24, 130, 1500, 0.8, 4.0,  900,  2.5,  4500, 0.0,   0.0 },     // Picker
-            { 2,   4,  32, 110,  650, 0.9, 6.0,  500,  4.0,  3400, 0.0,   0.0 },     // Growl
-            { 3,  36,  72, 140,  900, 0.6, 5.0,  350, -2.0,  4000, 7.0, -11.0 },     // Grit N Smash
-        };
         model = std::clamp(newModel, 0, (int) numBassModels - 1);
         valve = newValve;
-        const auto& v = voices[model];
         const auto step = [](double knob) { return knob - 5.0; };
-
-        inputGain = dbToGain(2.4 * step(s.gain));
-        blend = s.blend / 10.0;
-        ampSplit.set(fs, v.tightHz);
+        ampOn = s.power;
+        dirty = model == violet || model == grave ? s.dirty : 1.0;
+        const double nothing = 0.0;
+        double presenceDb = nothing, clarity = 0.0;
+        inputGain = 1.0;
         deep.lowShelf(fs, 90, 3.5);             // a bass amp is built for the bottom,
         soft.highShelf(fs, 2600, -5.0);         // and does not sizzle like a guitar amp
-        stages = v.stages;
-        dirtPre.peak(fs, v.preHz, v.preQ, v.preDb);
-        const double total = v.minDb + (v.maxDb - v.minDb) * s.drive / 10.0;
-        for (int i = 0; i < 3; ++i) { clip[i].set(total / v.stages, i == 1 ? 0.3 : 0.12); dc[i].setCutoff(fs, 25); }
-        dirtVoice.peak(fs, v.voiceHz, 0.8, v.voiceDb);
-        dirtTop.lowPass(fs, v.topHz, 0.7);
-        dirtLevel = dbToGain(v.dirtDb);
-        trim = dbToGain(v.trimDb);
 
-        eqLow.lowShelf(fs, 80, 2.2 * step(s.bass));
-        eqLoMid.peak(fs, 350, 0.8, 2.2 * step(s.loMid));
-        eqHiMid.peak(fs, 1500, 0.8, 2.2 * step(s.hiMid));
-        eqTreble.highShelf(fs, 4000, 2.2 * step(s.treble));
+        if (model == violet)
+        {
+            // GAIN is the dirt, CLEAN is the clarity: how much clean attack stays, and how open it is
+            clarity = step(s.clean);
+            ampSplit.set(fs, 110);
+            stages = 2;
+            dirtPre.peak(fs, 900, 0.7, 4.0);
+            const double total = 2.0 + 4.4 * s.gain;
+            for (int i = 0; i < 3; ++i) { clip[i].set(total / stages, i == 1 ? 0.3 : 0.12); dc[i].setCutoff(fs, 25); }
+            dirtVoice.peak(fs, 500, 0.8, 2.0);
+            dirtTop.lowPass(fs, 4800, 0.7);
+            cleanShare = s.clean / 10.0;
+            soft.highShelf(fs, 3500, -2.0);
+            eqLow.lowShelf(fs, 90, 2.4 * step(s.bass));
+            eqLoMid.peak(fs, 350, 0.8, 2.4 * step(s.loMid));
+            eqHiMid.peak(fs, 1200, 0.8, 2.4 * step(s.hiMid));
+            eqTreble.highShelf(fs, 4000, 2.4 * step(s.treble));
+            presenceDb = 2.0 * step(s.presence);
+            eqSwitchA.peak(fs, 500, 0.6, -2.5);              // the gentle scoop of the clean voice
+            eqSwitchB.peak(fs, 1000, 0.7, 0.0); eqSwitchC.peak(fs, 1000, 0.7, 0.0);
+            trim = dbToGain(1.0);
+        }
+        else if (model == grave)
+        {
+            ampSplit.set(fs, 120);
+            stages = 3;
+            dirtPre.peak(fs, 900, 0.5, 7.0);                 // the dirt bites on the upper middle
+            const double total = 24.0 + 4.8 * s.gain;
+            for (int i = 0; i < 3; ++i) { clip[i].set(total / stages, i == 1 ? 0.35 : 0.1); dc[i].setCutoff(fs, 60); }
+            dirtVoice.peak(fs, 2200, 0.8, 4.0);
+            dirtTop.lowPass(fs, 6500, 0.7);
+            cleanShare = 0.0;
+            soft.highShelf(fs, 5000, -3.0);
+            eqLow.lowShelf(fs, 80, 2.4 * step(s.bass));
+            eqLoMid.peak(fs, 500, 0.8, 2.4 * step(s.mid));
+            eqHiMid.peak(fs, 500, 1.2, -4.0);                // the 800RB's mid contour
+            eqTreble.highShelf(fs, 3000, 2.4 * step(s.treble));
+            presenceDb = 2.0 * step(s.presence);
+            eqSwitchA.highShelf(fs, 1500, 3.0);              // and its hi boost
+            eqSwitchB.peak(fs, 1000, 0.7, 0.0); eqSwitchC.peak(fs, 1000, 0.7, 0.0);
+            trim = dbToGain(-7.0);
+        }
+        else
+        {
+            const bool svt = model == surgeon;
+            ampSplit.set(fs, svt ? 70 : 90);
+            stages = 2;
+            dirtPre.peak(fs, svt ? 700 : 1100, 0.6, svt ? 2.0 : 3.0);
+            const double total = svt ? -12.0 + 3.6 * s.gain : -8.0 + 4.2 * s.gain;
+            for (int i = 0; i < 3; ++i) { clip[i].set(total / stages, i == 1 ? 0.35 : 0.2); dc[i].setCutoff(fs, 20); }
+            dirtVoice.peak(fs, 500, 0.8, 0.0);
+            dirtTop.lowPass(fs, svt ? 6500 : 7500, 0.7);
+            cleanShare = 0.0;
+            eqLow.lowShelf(fs, svt ? 80 : 100, 2.4 * step(s.bass));
+            eqTreble.highShelf(fs, svt ? 4000 : 3000, 2.4 * step(s.treble));
+            eqHiMid.peak(fs, 1000, 0.7, 0.0);
+            if (svt)
+            {
+                // Mid range: up to 10 dB up and 20 dB down, at the frequency the switch picks
+                const double f = std::exp(interpolate(s.midFreq, std::log(220.0), std::log(800.0), std::log(3000.0)));
+                eqLoMid.peak(fs, f, 0.9, (s.mid > 5 ? 2.0 : 4.0) * step(s.mid));
+                eqSwitchA.lowShelf(fs, 70, 6.0 * s.ultraLo);  // ULTRA LO: more bottom, less middle
+                eqSwitchB.peak(fs, 500, 0.6, -8.0 * s.ultraLo);
+                eqSwitchC.highShelf(fs, 5000, 9.0 * s.ultraHi);
+                mud.lowShelf(fs, 140, -10.0 * s.bassCut);     // BASS CUT
+                trim = dbToGain(5.5);
+            }
+            else
+            {
+                eqLoMid.peak(fs, 550, 0.6, 2.2 * step(s.mid));
+                eqSwitchA.peak(fs, 1000, 0.7, 0.0); eqSwitchB.peak(fs, 1000, 0.7, 0.0); eqSwitchC.peak(fs, 1000, 0.7, 0.0);
+                soft.highShelf(fs, 3200, -3.0);
+                trim = dbToGain(4.0);
+            }
+        }
+        if (model != surgeon) mud.peak(fs, 300, 0.9, -1.4 * clarity);
+        snap.peak(fs, 2500, 0.8, 1.8 * clarity);
+        eqPresence.peak(fs, 5000, 0.7, presenceDb);
+        dirtLevel = dbToGain(0.0);
 
         power.set(fs, -11.0 + 1.6 * step(s.master), 0.08, 5, 5, 60);
         masterGain = dbToGain(2.0 * step(s.master));
@@ -140,50 +197,40 @@ public:
         valveMid.peak(fs, 500, 0.7, valve == vBass6L6 ? -2.5 : 0.0);
         valveHigh.highShelf(fs, 3000, valve == vBass6L6 ? 2.5 : valve == vKT88 ? 1.2 : 0.0);
 
-        // DARK V: blend, level, drive, the two voicing switches and a four band EQ
-        darkMix = s.darkOn;
-        darkSplit.set(fs, 130);
-        gruntHp.highPass(fs, interpolate(s.darkGrunt, 420, 250, 90), 0.6);
-        attackShelf.highShelf(fs, 2800, interpolate(s.darkAttack, -9, 0, 9));
-        darkClipA.set(4.0 + 2.0 * s.darkDrive, 0.1);
-        darkClipB.set(1.4 * s.darkDrive, 0.0);
-        darkTop.lowPass(fs, 5000, 0.7);
-        darkBlend = s.darkBlend / 10.0;
-        darkLow.lowShelf(fs, 100, 2.4 * step(s.darkLow));
-        darkLoMid.peak(fs, 500, 0.9, 2.4 * step(s.darkLoMid));
-        darkHiMid.peak(fs, 2800, 0.9, 2.4 * step(s.darkHiMid));
-        darkTreble.highShelf(fs, 5000, 2.4 * step(s.darkTreble));
-        darkLevel = dbToGain(2.4 * step(s.darkLevel));
-
-        // V-AMP 1000: the tube amp in a rack box
-        preMix = s.preOn;
-        preSplit.set(fs, 130);
-        preInput = dbToGain(2.4 * (s.prePre - 4.0));
-        preBuzz.lowShelf(fs, 110, 2.0 * step(s.preBuzz));
-        prePunch.peak(fs, 800, 0.7, 2.4 * step(s.prePunch));
-        preCrunch.peak(fs, 2600, 0.7, 2.4 * step(s.preCrunch));
-        preClip.set(-6.0 + 3.0 * s.preDrive, 0.35);
-        preScoop.peak(fs, 500, 0.6, -3.0);
-        preTop.lowPass(fs, 5000, 0.7);
-        preLow.lowShelf(fs, 80, 2.4 * step(s.preLow));
-        preHigh.highShelf(fs, 3500, 2.4 * step(s.preHigh));
-        preLevel = dbToGain(2.4 * step(s.preLevel));
+        // DRIVE pedal: a loose break-up above 250 Hz. The bottom goes round it, so it cannot turn to mud
+        drvMix = s.drvOn;
+        drvSplit.set(fs, 250);
+        drvClip.set(-2.0 + 2.2 * s.drvDrive, 0.18);
+        drvTop.lowPass(fs, 1200.0 * std::pow(6.0, s.drvTone / 10.0), 0.6);
+        drvBlend = s.drvBlend / 10.0;
+        drvLevel = dbToGain(2.4 * step(s.drvLevel));
     }
 
     inline double process(double x)
     {
-        if (darkMix > 0.0) x += darkMix * (darkPedal(x) - x);
-        if (preMix > 0.0)  x += preMix * (preamp(x) - x);
+        if (drvMix > 0.0) x += drvMix * (drive(x) - x);
         x *= inputGain;
 
-        // The lows stay clean and firm, the dirt works above them; BLEND brings the two together
+        if (ampOn <= 0.0) return x;
+        const double in = x;
+        x *= inputGain;
+
+        // The lows stay clean and firm, the dirt works above them
         const double low = ampSplit.low(x), high = ampSplit.high(x);
         double d = dirtPre.process(high);
         for (int i = 0; i < stages; ++i) d = dc[i].high(clip[i].process(d));
         d = ampSplit.clean(dirtTop.process(dirtVoice.process(d)));
-        double y = low + (1.0 - blend) * high + blend * dirtLevel * d;
-
-        y = eqTreble.process(eqHiMid.process(eqLoMid.process(eqLow.process(y))));
+        double y = low + d;
+        if (model == violet)
+        {
+            const double open = high, grit = low + cleanShare * open + d;
+            y = (low + open) + dirty * (grit - (low + open));
+        }
+        else if (model == grave)
+            y = (low + high) + dirty * (y - (low + high));
+        y = snap.process(mud.process(y));
+        y = eqPresence.process(eqTreble.process(eqHiMid.process(eqLoMid.process(eqLow.process(y)))));
+        y = eqSwitchC.process(eqSwitchB.process(eqSwitchA.process(y)));
         if (valve != bassValveOff)
         {
             if (valve == vKT88)         y = power.process(y, [](double v) { const double w = 0.85 * v; return w / std::sqrt(std::sqrt(1.0 + w * w * w * w)); }) * 1.1;
@@ -191,7 +238,8 @@ public:
             else                        y = power.process(y);
             y = valveHigh.process(valveMid.process(valveLow.process(y)));
         }
-        return soft.process(deep.process(y)) * masterGain * trim * 1.5;       // level with the guitar side
+        y = soft.process(deep.process(y)) * masterGain * trim * 1.5;       // level with the guitar side
+        return in + ampOn * (y - in);
     }
 
 private:
@@ -200,34 +248,23 @@ private:
         return position < 1.0 ? a + (b - a) * position : b + (c - b) * (position - 1.0);
     }
 
-    inline double darkPedal(double x)
+    inline double drive(double x)
     {
-        const double low = darkSplit.low(x), high = darkSplit.high(x);
-        double d = attackShelf.process(gruntHp.process(high));
-        d = darkSplit.clean(darkTop.process(darkClipB.process(darkClipA.process(d))));
-        const double y = low + (1.0 - darkBlend) * high + darkBlend * d;
-        return darkTreble.process(darkHiMid.process(darkLoMid.process(darkLow.process(y)))) * darkLevel;
-    }
-
-    inline double preamp(double x)
-    {
-        x = preBuzz.process(x);
-        const double low = preSplit.low(x);
-        double d = preCrunch.process(prePunch.process(preSplit.high(x) * preInput));
-        d = preSplit.clean(preTop.process(preScoop.process(preClip.process(d))));
-        return preHigh.process(preLow.process(low + d)) * preLevel;
+        const double low = drvSplit.low(x), high = drvSplit.high(x);
+        const double dirt = drvSplit.clean(drvTop.process(drvClip.process(high)));
+        return (low + (1.0 - drvBlend) * high + drvBlend * dirt) * drvLevel;
     }
 
     double fs = 48000;
     int model = 0, valve = bassValveStock, stages = 1;
-    BassClip clip[3], darkClipA, darkClipB, preClip;
+    BassClip clip[3], drvClip;
     OnePole dc[3];
     PowerAmp power;
-    BassSplit ampSplit, darkSplit, preSplit;
+    BassSplit ampSplit, drvSplit;
     Biquad deep, soft, dirtPre, dirtVoice, dirtTop, eqLow, eqLoMid, eqHiMid, eqTreble,
-           valveLow, valveMid, valveHigh, gruntHp, attackShelf, darkTop, darkLow, darkLoMid, darkHiMid, darkTreble,
-           preBuzz, prePunch, preCrunch, preScoop, preTop, preLow, preHigh;
-    double inputGain = 1, blend = 0.5, masterGain = 1, trim = 1, dirtLevel = 1;
-    double darkMix = 0, darkBlend = 0.6, darkLevel = 1, preMix = 0, preInput = 1, preLevel = 1;
+           valveLow, valveMid, valveHigh, drvTop,
+           eqPresence, eqSwitchA, eqSwitchB, eqSwitchC, mud, snap;
+    double inputGain = 1, cleanShare = 0.5, dirty = 1, ampOn = 1, masterGain = 1, trim = 1, dirtLevel = 1;
+    double drvMix = 0, drvBlend = 0.5, drvLevel = 1;
 };
 }

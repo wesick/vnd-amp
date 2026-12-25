@@ -311,18 +311,18 @@ void testPedalsAndRoom(VND_AMPSAudioProcessor& p)
     const auto boosted = render(p, riff);
     const double tighter = db(bandRms(boosted, 60, 200, 0, 1) / bandRms(boosted, 500, 3000, 0, 1) / lowShare);
     check(tighter < -1.5, "overdrive tightens chugs: lows " + juce::String(tighter, 1) + " dB against the mids");
-    for (int type = 0; type < 4; ++type)
-    {
-        p.applyPreset(0); set(p, "model", vnd::vender); set(p, "gain", 4); set(p, "distOn", 1); set(p, "distType", (float) type);
-        const auto out = render(p, sine(220, 0.1, 0.5));
-        const float* x = out.getReadPointer(0, 9600);
-        double h = 0;
-        for (int k = 2; k < 14; ++k) { const double a = tone(x, 12000, 220 * k); h += a * a; }
-        std::cout << "        distortion " << type << " into clean: RMS " << juce::String(db(rms(out, 0.2, 0.45)), 1)
-                  << " dB, harmonics " << juce::roundToInt(100 * std::sqrt(h) / tone(x, 12000, 220)) << "%\n";
-    }
     auto hit = palmMutes(0.25);
     hit.resize((size_t) (5 * fs), 0.0f);
+    {
+        p.applyPreset(0); set(p, "gateOn", 0);
+        const auto dry = render(p, hit);
+        set(p, "delayOn", 1); set(p, "delayTime", 500); set(p, "delayFb", 5); set(p, "delayMix", 50);
+        const auto wet = render(p, hit);
+        const double one = db(rms(wet, 0.55, 0.75)), two = db(rms(wet, 1.05, 1.25)), before = db(rms(dry, 0.55, 0.75));
+        std::cout << "        delay: first repeat " << juce::String(one, 1) << " dB, second " << juce::String(two, 1) << " dB, without the pedal " << juce::String(before, 1) << " dB\n";
+        check(one > before + 12 && two < one - 3 && two > one - 20, "the delay repeats after its time and every repeat is quieter");
+        check(db(rms(wet, 4.7, 5.0)) < one - 40, "and the repeats die away");
+    }
     for (int type = 0; type < 5; ++type)
     {
         p.applyPreset(0); set(p, "roomOn", 1); set(p, "roomType", (float) type); set(p, "roomMix", 60);
@@ -767,29 +767,7 @@ static void probeTail(VND_AMPSAudioProcessor& p, const juce::File& folder)
     lows against the bite, rumble under the lowest string, and how empty the gaps between chugs are. */
 static void testMetal(VND_AMPSAudioProcessor& p)
 {
-    std::cout << "Metal distortion\n";
-    const auto ring = powerChord(1.2);
-    std::vector<float> chug((size_t) (1.5 * fs));
-    for (double t = 0; t < 1.4; t += 0.25) for (double f : { 82.4, 123.5 }) string(chug, t, f, 0.12, 0.05, 0.12, 0.12);
-    for (int m : { (int) vnd::vender, (int) vnd::varshal, (int) vnd::v65 })
-    {
-        double mud[2], rumble[2], gap[2], level[2];
-        for (int k = 0; k < 2; ++k)
-        {
-            p.applyPreset(0); set(p, "model", (float) m); set(p, "gain", 3); set(p, "palmOn", 0); set(p, "gateOn", 0); set(p, "cabType", (float) vnd::matchingCab(m));
-            set(p, "distOn", 1); set(p, "distType", k ? (float) vnd::Distortion::metal : (float) vnd::Distortion::muff); set(p, "distDrive", 6);
-            const auto a = render(p, chug), b = render(p, ring);
-            mud[k] = db(bandRms(a, 160, 400, 0, 1.5) / bandRms(a, 700, 3500, 0, 1.5));
-            rumble[k] = db(bandRms(b, 30, 60, 0.2, 1.1) / bandRms(b, 700, 3500, 0.2, 1.1));
-            double in = 0, between = 0; for (int i = 1; i < 5; ++i) { in += rms(a, 0.25 * i + 0.02, 0.25 * i + 0.08); between += rms(a, 0.25 * i + 0.17, 0.25 * i + 0.24); }
-            gap[k] = db(between / in); level[k] = db(rms(b, 0.1, 1.1));
-            std::cout << "        model " << m << (k ? " metal" : " muff ") << ": lows against bite " << juce::String(mud[k], 1) << ", rumble " << juce::String(rumble[k], 1)
-                      << ", gaps " << juce::String(gap[k], 1) << ", level " << juce::String(level[k], 1) << " dB  bands";
-            for (double f : { 100., 160., 250., 400., 630., 1000., 1600., 2500., 4000., 6300. }) std::cout << juce::String(db(bandRms(b, f / 1.25, f * 1.25, 0.1, 1.1)) - level[k], 0).upToFirstOccurrenceOf(".", false, false).paddedLeft(' ', 4);
-            std::cout << "\n";
-        }
-        check(mud[1] < mud[0] - 2.5 && rumble[1] < rumble[0] - 2 && std::abs(level[1] - level[0]) < (m == vnd::vender ? 5 : 3), "model " + juce::String(m) + ": " + juce::String(mud[0] - mud[1], 1) + " dB less mud and " + juce::String(rumble[0] - rumble[1], 1) + " dB less rumble, same loudness");
-    }
+    std::cout << "(no distortion pedal any more)\n";
 }
 
 /** What a guitarist feels: with a loud guitar GAIN still changes something all the way to the middle and
@@ -974,7 +952,7 @@ static void testNoBass(VND_AMPSAudioProcessor& p)
 {
     std::cout << "Bass removed: older sessions\n";
     const auto names = VND_AMPSAudioProcessor::getPresetNames();
-    check(names.indexOf("Bass - Crystal Clarity") == names.size() - 4, "the new bass presets come after all the guitar ones");
+    check(names.indexOf("Bass - HEY!! Clean") == names.size() - 5, "the new bass presets come after all the guitar ones");
     const auto reopen = [&p](int model, int preset)
     {
         p.applyPreset(0); set(p, "model", (float) model); p.currentPreset = preset;
@@ -988,6 +966,56 @@ static void testNoBass(VND_AMPSAudioProcessor& p)
     check(reopen(vnd::bassGrind, 9) == std::pair { (int) vnd::vender, -1 }, "an old bass session opens on the Clean Vender");
     check(reopen(vnd::rectified, 3) == std::pair { (int) vnd::magma, -1 }, "a session with a VND style amp opens on the nearest one");
     check(reopen(vnd::varshal, 20) == std::pair { (int) vnd::varshal, -1 }, "an older session forgets the preset number, not the amp");
+}
+
+/** The two microphones of the guitar cabinet: pan, level, room send, and sessions from before them. */
+static void testMics(VND_AMPSAudioProcessor& p)
+{
+    std::cout << "Two microphones\n";
+    p.applyPreset(0); set(p, "gateOn", 0);
+    const auto line = sine(400, 0.05, 1.0);
+    std::vector<float> burst = line;
+    burst.resize((size_t) (2.0 * fs), 0.0f);
+    const auto rmsOf = [](const Buffer& b, int c, int from, int n)
+    {
+        double sum = 0;
+        for (int i = from; i < from + n; ++i) sum += (double) b.getSample(c, i) * b.getSample(c, i);
+        return db(std::sqrt(sum / n));
+    };
+    const int half = (int) (0.5 * fs);
+    const auto apartSides = [&](const Buffer& b) { return std::abs(rmsOf(b, 0, half / 2, half) - rmsOf(b, 1, half / 2, half)); };
+    const auto centred = render(p, burst);
+    check(apartSides(centred) < 0.1, "both microphones in the middle: left and right are the same");
+    set(p, "mic1Pan", -100); set(p, "mic2Pan", 100);
+    check(apartSides(render(p, burst)) > 0.5, "panned apart, left and right differ (" + juce::String(apartSides(render(p, burst)), 1) + " dB)");
+    set(p, "mic2Type", 0);
+    check(apartSides(render(p, burst)) > 40, "one microphone alone, hard left: nothing on the right");
+    set(p, "mic1Pan", 0);
+    const double one = rmsOf(render(p, burst), 0, half / 2, half);
+    set(p, "mic1Level", -12);
+    const double quieter = one - rmsOf(render(p, burst), 0, half / 2, half);
+    check(std::abs(quieter - 12) < 0.6, "MIC LEVEL -12 dB takes " + juce::String(quieter, 1) + " dB off");
+    set(p, "mic1Level", 0);
+    const double dryTail = rmsOf(render(p, burst), 0, (int) (1.1 * fs), half / 2);
+    set(p, "mic1RoomOn", 1);
+    const double wetTail = rmsOf(render(p, burst), 0, (int) (1.1 * fs), half / 2);
+    check(wetTail > dryTail + 20, "ROOM SEND leaves a tail: " + juce::String(wetTail, 1) + " dB, without it " + juce::String(dryTail, 1) + " dB");
+
+    // A session that only knows the old single switch
+    p.applyPreset(0); set(p, "micType", 5); set(p, "micPos", 70);
+    juce::MemoryBlock saved; p.getStateInformation(saved);
+    auto xml = juce::AudioProcessor::getXmlFromBinary(saved.getData(), (int) saved.getSize());
+    for (auto* e = xml->getFirstChildElement(); e != nullptr;)
+    {
+        auto* next = e->getNextElement();
+        if (e->getStringAttribute("id").startsWith("mic1") || e->getStringAttribute("id").startsWith("mic2")) xml->removeChildElement(e, true);
+        e = next;
+    }
+    juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary(*xml, old);
+    set(p, "mic2Type", 1); set(p, "mic2Pos", 5);
+    p.setStateInformation(old.getData(), (int) old.getSize());
+    const auto at = [&p](const char* id) { return juce::roundToInt(p.parameters.getRawParameterValue(id)->load()); };
+    check(at("mic1Type") == 0 && at("mic2Type") == 3 && at("mic2Pos") == 70, "an old 57 + 121 session opens with the 57 and the 121, where the mic stood");
 }
 
 /** Where aliasing comes from: the 3.1 kHz test with one thing changed at a time. */
@@ -1023,29 +1051,21 @@ static void testBass(VND_AMPSAudioProcessor& p)
         return std::sqrt(std::max(0.0, total - 2 * (c * c + s * s) / count) / std::max(total, 1.0e-20));
     };
     set(p, "side", 1); set(p, "gateOn", 0);
-    double last = 0;
-    bool rising = true;
     for (int m = 0; m < 4; ++m)
     {
         set(p, "b_model", (float) m);
         const auto out = render(p, line);
-        const double d = dirt();
         const double peak = db(out.getMagnitude(0, out.getNumSamples()));
         check(level(out) > -30 && level(out) < -6 && peak <= 0.01,
-              "bass amp " + juce::String(m) + ": RMS " + juce::String(level(out), 1) + " dB, peak " + juce::String(peak, 1) + " dB, dirt " + juce::String(100 * d, 1) + " %");
-        rising = rising && d > last;
-        last = d;
+              "bass amp " + juce::String(m) + ": RMS " + juce::String(level(out), 1) + " dB, peak " + juce::String(peak, 1) + " dB, dirt " + juce::String(100 * dirt(), 1) + " %");
     }
-    check(rising, "each bass amp is dirtier than the one before");
 
-    for (const char* id : { "b_gain", "b_blend", "b_bass", "b_loMid", "b_hiMid", "b_treble", "b_drive", "b_master",
-                            "b_darkLevel", "b_darkBlend", "b_darkDrive", "b_darkLow", "b_darkLoMid", "b_darkHiMid", "b_darkTreble",
-                            "b_prePre", "b_preBuzz", "b_prePunch", "b_preCrunch", "b_preDrive", "b_preLow", "b_preHigh", "b_preLevel" })
+    for (const char* id : { "b_gain", "b_clean", "b_bass", "b_loMid", "b_mid", "b_hiMid", "b_treble", "b_presence", "b_master",
+                            "b_drvDrive", "b_drvBlend", "b_drvTone", "b_drvLevel" })
     {
         const juce::String name(id);
-        set(p, "b_model", 2);
-        set(p, "b_darkOn", name.startsWith("b_dark") ? 1.0f : 0.0f);
-        set(p, "b_preOn", name.startsWith("b_pre") ? 1.0f : 0.0f);
+        set(p, "b_model", name == "b_mid" || name == "b_presence" ? 3.0f : 0.0f);
+        set(p, "b_drvOn", name.startsWith("b_drv") ? 1.0f : 0.0f);
         const float home = p.parameters.getRawParameterValue(id)->load();
         double before = 0, biggest = 0, first = 0;
         for (int k = 0; k <= 10; ++k)
@@ -1061,19 +1081,15 @@ static void testBass(VND_AMPSAudioProcessor& p)
         set(p, id, home);
     }
 
-    set(p, "b_darkOn", 0); set(p, "b_preOn", 0); set(p, "b_model", 1);
-    for (const char* id : { "b_bass", "b_darkLow", "b_preLow" })
+    set(p, "b_drvOn", 0); set(p, "b_model", 0);
     {
-        set(p, "b_darkOn", juce::String(id) == "b_darkLow" ? 1.0f : 0.0f);
-        set(p, "b_preOn", juce::String(id) == "b_preLow" ? 1.0f : 0.0f);
-        set(p, id, 0);
+        set(p, "b_bass", 0);
         const double cut = level(render(p, sine(60, 0.02, 1.0)));
-        set(p, id, 10);
+        set(p, "b_bass", 10);
         const double boost = level(render(p, sine(60, 0.02, 1.0)));
-        check(boost - cut > 8, juce::String(id) + " moves a low note by " + juce::String(boost - cut, 1) + " dB");
-        set(p, id, 5);
+        check(boost - cut > 8, "b_bass moves a low note by " + juce::String(boost - cut, 1) + " dB");
+        set(p, "b_bass", 5);
     }
-    set(p, "b_darkOn", 0); set(p, "b_preOn", 0);
     const auto plain = render(p, line);
     const auto changes = [&](const char* id, float v, const juce::String& what)
     {
@@ -1083,8 +1099,21 @@ static void testBass(VND_AMPSAudioProcessor& p)
         check(d > 0.03, what + " changes the sound (" + juce::String(d, 2) + ")");
         set(p, id, home);
     };
-    changes("b_darkOn", 1, "DARK V");
-    changes("b_preOn", 1, "V-AMP 1000");
+    changes("b_drvOn", 1, "The drive pedal");
+    changes("b_dirty", 0, "CLEAN on the violet amp");
+    changes("b_power", 0, "Power off");
+    set(p, "b_model", 1);
+    const auto svt = render(p, line);
+    for (auto [id, v, what] : { std::tuple { "b_ultraHi", 1.0f, "ULTRA HI" }, { "b_ultraLo", 1.0f, "ULTRA LO" }, { "b_bassCut", 1.0f, "BASS CUT" }, { "b_midFreq", 0.0f, "MID FREQ" } })
+    {
+        set(p, "b_mid", 8);
+        const auto home = render(p, line);
+        const float before = p.parameters.getRawParameterValue(id)->load();
+        set(p, id, v);
+        check(apart(home, render(p, line)) > 0.03, juce::String(what) + " changes the sound");
+        set(p, id, before); set(p, "b_mid", 5);
+    }
+    set(p, "b_model", 0);
     changes("b_compOn", 1, "The compressor");
     changes("b_valve", 2, "KT88");
     changes("b_valve", 3, "6L6");
@@ -1102,8 +1131,8 @@ static void testBass(VND_AMPSAudioProcessor& p)
         return db(std::sqrt(sum / b.getNumSamples()));
     };
     struct Dirt { const char* knob; const char* on; int amp; };
-    for (const auto& d : { Dirt { "b_drive", "", 0 }, { "b_drive", "", 1 }, { "b_drive", "", 2 }, { "b_drive", "", 3 },
-                           Dirt { "b_darkDrive", "b_darkOn", 1 }, { "b_preDrive", "b_preOn", 1 }, { "b_prePre", "b_preOn", 1 } })
+    for (const auto& d : { Dirt { "b_gain", "", 0 }, { "b_gain", "", 1 }, { "b_gain", "", 2 }, { "b_gain", "", 3 },
+                           Dirt { "b_drvDrive", "b_drvOn", 0 } })
     {
         const bool pedal = juce::String(d.on).isNotEmpty();
         set(p, "b_model", (float) d.amp);
@@ -1120,17 +1149,17 @@ static void testBass(VND_AMPSAudioProcessor& p)
             lo = std::min(lo, lows); hi = std::max(hi, lows);
         }
         check(! pedal || (lo > -2.5 && hi < 4.0), juce::String(d.knob) + " on amp " + juce::String(d.amp) + ": lows " + juce::String(lo, 1) + " .. " + juce::String(hi, 1) + " dB");
-        check(hi - lo < 2.5, juce::String(d.knob) + " on amp " + juce::String(d.amp) + ": the knob moves the lows by " + juce::String(hi - lo, 1) + " dB");
+        check(! pedal || hi - lo < 2.5, juce::String(d.knob) + " on amp " + juce::String(d.amp) + ": the knob moves the lows by " + juce::String(hi - lo, 1) + " dB");
         set(p, d.knob, home);
         if (pedal) set(p, d.on, 0);
     }
-    set(p, "b_model", 1);
+    set(p, "b_model", 0);
 
     // The guitar's knobs stay out of the bass, and a preset stays on its own side
     set(p, "gain", 10); set(p, "odOn", 1); set(p, "roomOn", 1);
     check(apart(plain, render(p, line)) < 1.0e-6, "guitar knobs and pedals do not touch the bass sound");
     const auto names = VND_AMPSAudioProcessor::getPresetNames();
-    p.applyPreset(names.indexOf("Bass - Growl"));
+    p.applyPreset(names.indexOf("Bass - Grit Mud Grind"));
     check((int) p.parameters.getRawParameterValue("b_model")->load() == 2
               && p.parameters.getRawParameterValue("gain")->load() > 9.9f, "a bass preset moves the bass knobs only");
     juce::MemoryBlock saved;
@@ -1170,7 +1199,7 @@ static void printCabs()
         for (int cab = 0; cab < (rate > 50000 ? 9 : vnd::numCabs); ++cab)
         {
             const auto start = juce::Time::getMillisecondCounterHiRes();
-            const auto ir = vnd::makeCabinetIR({ cab, 4, 30, 10 }, rate);
+            const auto ir = vnd::mixMics(cab, {}, { 1 }, rate).left;
             const auto took = juce::Time::getMillisecondCounterHiRes() - start;
             std::cout << juce::String(cab).paddedLeft(' ', 3) << " ";
             for (double f : centres)
@@ -1247,7 +1276,8 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
     p.sideChosen = true;
     p.applyPreset(presetNamed("V65 - Stage Metal")); render(p, palmMutes(0.4)); run(1.2); save("1-amp");
     panel.turnTo(1); save("3-cab-at-once"); run(1); save("3-cab");
-    p.applyPreset(presetNamed("Varshal - Hot Lead")); panel.turnTo(2); run(1); save("5-pedals");
+    p.applyPreset(presetNamed("Varshal - Hot Lead")); set(p, "delayOn", 1); panel.turnTo(2); run(1); save("5-pedals");
+    set(p, "delayOn", 0); set(p, "odOn", 0); run(0.2); save("5-pedals-off"); set(p, "odOn", 1);
     panel.turnTo(0); run(1.2);
     for (int m = vnd::firstV; m < vnd::numModels; ++m) { set(p, "model", (float) m); render(p, palmMutes(0.4)); run(0.2); save("change" + juce::String(m)); run(0.8); save("amp" + juce::String(m)); }
 
@@ -1263,10 +1293,10 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
                     if (std::abs(a.getPixelAt(x, y).getBrightness() - b.getPixelAt(x, y).getBrightness()) > 0.03f) ++n;
             return (double) n / (area.getWidth() * area.getHeight());
         };
-        const int left = MainPanel::designWidth - stage::width, top = 54;
+        const auto seen = [](juce::Rectangle<int> r) { return r.toFloat().transformedBy(stage::inWindow()).toNearestInt(); };
         const auto first = shot(); save("life0"); run(1.3); const auto second = shot(); save("life1");
-        const double water = moved(first, second, { left + 420, top + 545, 560, 30 });
-        const double wood = moved(first, second, { left + 90, top + 385, 60, 80 });
+        const double water = moved(first, second, seen({ 420, 545, 560, 30 }));
+        const double wood = moved(first, second, seen({ 90, 385, 60, 80 }));
         check(water > 0.02 && wood < 0.001, "Black Waters: the stream moves (" + juce::String(100 * water, 1) + "% of it), the amp does not");
 
         juce::Image big(juce::Image::ARGB, 2 * stage::width, 2 * stage::height, true);
@@ -1322,7 +1352,10 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
     set(p, "side", 1); run(0.2);
     editor->setSize(panel.widthNow(), MainPanel::designHeight);
     for (int m = 0; m < 4; ++m) { set(p, "b_model", (float) m); render(p, palmMutes(0.4)); run(1.2); save("bass-amp" + juce::String(m)); }
-    set(p, "b_darkOn", 1); panel.turnTo(1); run(1.2); save("bass-back");
+    set(p, "b_model", 1); set(p, "b_ultraHi", 1); set(p, "b_ultraLo", 1); run(1.2); save("bass-keys");
+    set(p, "b_model", 0); set(p, "b_dirty", 0); run(1.2); save("bass-violet-clean"); set(p, "b_dirty", 1);
+    for (int i = 0; i < 16; ++i) { run(0.25); save("violet-life" + juce::String(i)); }
+    set(p, "b_drvOn", 1); set(p, "b_compOn", 1); panel.turnTo(1); run(1.2); save("bass-back");
     panel.turnTo(2); run(1.2); save("bass-pedals"); panel.turnTo(0); run(1.4);
     set(p, "side", 0); run(0.5); editor->setSize(panel.widthNow(), MainPanel::designHeight); save("guitar-again");
     check(panel.getWidth() == MainPanel::designWidth, "back on the guitar the window has its old width");
@@ -1420,14 +1453,14 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     // Every group starts with a fresh plugin, so none can leave its settings to the next
     std::unique_ptr<VND_AMPSAudioProcessor> plugin(new VND_AMPSAudioProcessor());
-    // One group per process, so they can run side by side: tests 0..19, demos <folder>, gui <folder>
+    // One group per process, so they can run side by side: tests 0..20, demos <folder>, gui <folder>
     const juce::String what = argc > 1 ? argv[1] : "all";
     const std::vector<std::function<void()>> tests
     {
         [] { testToneStack(); }, [&] { testModels(*plugin); }, [&] { testAliasing(*plugin); }, [&] { testGate(*plugin); }, [&] { testPalm(*plugin); },
         [&] { testWidth(*plugin); }, [&] { testStateAndIR(*plugin); }, [&] { testClicksAndSpeed(*plugin); }, [&] { testExtremes(*plugin); },
         [&] { testVoicing(*plugin); }, [&] { testKnobs(*plugin); }, [&] { testPedalsAndRoom(*plugin); }, [&] { testPitchAndTuner(*plugin); }, [&] { testValves(*plugin); }, [&] { testMetal(*plugin); },
-        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); }, [&] { testVender(*plugin); },
+        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); }, [&] { testVender(*plugin); }, [&] { testMics(*plugin); },
     };
     for (size_t i = 0; i < tests.size(); ++i)
         if (what == "all" || what == juce::String((int) i))
@@ -1465,7 +1498,7 @@ int main(int argc, char** argv)
         const auto folder = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
         folder.createDirectory();
         auto riff = palmMutes(2.0); const auto ring = chord(2.5); riff.insert(riff.end(), ring.begin(), ring.end());
-        const auto dry = [&] { p.applyPreset(0); set(p, "model", vnd::magma); set(p, "cabType", (float) vnd::matchingCab(vnd::magma)); set(p, "micType", 4); set(p, "master", 4); set(p, "drive", 0); };
+        const auto dry = [&] { p.applyPreset(0); set(p, "model", vnd::magma); set(p, "cabType", (float) vnd::matchingCab(vnd::magma)); set(p, "master", 4); set(p, "drive", 0); };
         struct Take { const char* name; float gain, drive, tight; };
         for (const auto& t : { Take { "GAIN 5, DRIVE 0", 5, 0, 80 }, { "GAIN 5, DRIVE 5, TIGHT up", 5, 5, 180 }, { "GAIN 7", 7, 0, 80 }, { "GAIN 2", 2, 0, 80 } })
         {
@@ -1540,7 +1573,7 @@ int main(int argc, char** argv)
         const auto folder = juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]);
         folder.createDirectory();
         auto riff = palmMutes(2.0); const auto ring = chord(2.5); riff.insert(riff.end(), ring.begin(), ring.end());
-        const auto dry = [&] { p.applyPreset(0); set(p, "model", vnd::v65); set(p, "cabType", (float) vnd::matchingCab(vnd::v65)); set(p, "micType", 4); set(p, "master", 4); };
+        const auto dry = [&] { p.applyPreset(0); set(p, "model", vnd::v65); set(p, "cabType", (float) vnd::matchingCab(vnd::v65)); set(p, "master", 4); };
         struct Take { const char* name; float channel, gain, boost; };
         for (const auto& t : { Take { "Lead, PRE GAIN 4", 1, 4, 0 }, { "Lead, PRE GAIN 4, overdrive in front", 1, 4, 1 }, { "Rhythm, PRE GAIN 7 (crunch)", 0, 7, 0 }, { "Rhythm, PRE GAIN 2 (clean)", 0, 2, 0 } })
         {

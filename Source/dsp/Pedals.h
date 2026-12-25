@@ -12,11 +12,12 @@ public:
 
     void set(double amount, double attackMs, double levelDb)
     {
-        threshold = -14.0 - 0.26 * amount;
-        slope = 1.0 - 1.0 / (1.5 + amount * 0.045);
+        // A gentle one: a soft knee, a low ratio (at most 3 to 1) and a slow let-go, so that the pick still speaks
+        threshold = -16.0 - 0.20 * amount;
+        slope = 1.0 - 1.0 / (1.3 + amount * 0.018);
         attack = 1.0 - std::exp(-1.0 / (0.001 * attackMs * fs));
-        release = 1.0 - std::exp(-1.0 / (0.140 * fs));
-        makeup = dbToGain(levelDb + 0.10 * amount);
+        release = 1.0 - std::exp(-1.0 / (0.220 * fs));
+        makeup = dbToGain(levelDb + 0.07 * amount);
     }
 
     /** Gain to apply to a sample. */
@@ -25,7 +26,7 @@ public:
         const double level = std::abs(x);
         env = std::max(level, env * 0.9992);
         const double over = gainToDb(env) - threshold;
-        const double knee = over < -4 ? 0 : over > 4 ? over : (over + 4) * (over + 4) / 16.0;
+        const double knee = over < -8 ? 0 : over > 8 ? over : (over + 8) * (over + 8) / 32.0;
         const double wanted = knee * slope;
         reductionDb += (wanted > reductionDb ? attack : release) * (wanted - reductionDb);
         return std::pow(10.0, -reductionDb / 20.0) * makeup;

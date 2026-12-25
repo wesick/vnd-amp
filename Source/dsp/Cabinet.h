@@ -32,13 +32,14 @@ inline void normaliseIR(std::vector<float>& ir, double fs)
     for (float& v : ir) v = (float) (v * g);
 }
 
+constexpr int numMics = 7;            // 57, 421, 121, 87, 609, 47, 251
 constexpr int numStyleCabs = 7;       // cabinets 0..6 are the VND style, then every V brand as 2x12 and 4x12
 constexpr int numCabs = numStyleCabs + 2 * speakers::numBrands;
 constexpr int oneFifteen = 100, eightTen = 101, fourTen = 102;       // the bass cabinets, outside the guitar's list
 
 /** Builds a speaker cabinet + microphone impulse response from filters.
     These are modelled approximations, not recordings of real cabinets. */
-inline std::vector<float> makeCabinetIR(const CabSettings& s, double fs)
+inline std::vector<float> makeCabinetIR(const CabSettings& s, double fs, bool blends = true)
 {
     struct Eq { double f, q, db; };
     struct Cab { double lowF, lowQ; Eq eq[5]; double highF, highQ, reflectMs, reflectGain; };
@@ -68,10 +69,13 @@ inline std::vector<float> makeCabinetIR(const CabSettings& s, double fs)
         {  1.5, { 3800, 0.6, 1.5 }, 1.0 },    // Dynamic 421
         {  2.5, { 1800, 0.6, -0.5 }, -4.5 },  // Ribbon 121
         {  0.5, { 9000, 0.8, 1.5 }, 1.5 },    // Condenser 87
+        { 1.0,  { 3000, 0.7, 2.0 }, -2.0 },   // Flat 609
+        { 2.5,  { 3500, 0.6, 1.0 }, 0.5 },    // Tube 47
+        { 1.0,  { 11000, 0.7, 2.5 }, 2.0 },   // Tube 251
     };
 
-    // Two microphones on the same speaker, in phase
-    if (s.mic >= 4)
+    // Two microphones on the same speaker, in phase (the bass side's "57 + 421" and "57 + 121")
+    if (blends && (s.mic == 4 || s.mic == 5))
     {
         auto a = s, b = s;
         a.mic = 0;
@@ -95,7 +99,7 @@ inline std::vector<float> makeCabinetIR(const CabSettings& s, double fs)
     const int number = bassCab ? 4 : std::clamp(s.cab, 0, numCabs - 1);
     const bool series = number >= numStyleCabs;
     const auto& cab = bassCab ? bassCabs[std::min(s.cab - oneFifteen, 2)] : cabs[series ? 0 : number];
-    const auto& mic = mics[std::clamp(s.mic, 0, 3)];
+    const auto& mic = mics[std::clamp(s.mic, 0, numMics - 1)];
     const double pos = s.position / 100.0, dist = s.distance / 100.0;
 
     std::vector<Biquad> chain;
@@ -167,5 +171,65 @@ inline std::vector<float> makeCabinetIR(const CabSettings& s, double fs)
 
     normaliseIR(ir, fs);
     return ir;
+}
+
+/** One of the two microphones in front of a guitar cabinet. */
+struct MicSettings
+{
+    int mic = 0;                    // -1: not there
+    double position = 30, distance = 10, levelDb = 0, pan = 0;     // pan -100..100
+    bool flip = false, toRoom = false;
+    double roomDb = -6;
+    bool operator==(const MicSettings& o) const
+    {
+        const auto same = [](double a, double b) { return std::abs(a - b) < 0.05; };
+        return mic == o.mic && flip == o.flip && toRoom == o.toRoom && same(position, o.position) && same(distance, o.distance)
+               && same(levelDb, o.levelDb) && same(pan, o.pan) && same(roomDb, o.roomDb);
+    }
+};
+
+/** What the two microphones hear, for the left and right side, and what of it goes to the room.
+    At 0 dB, in the middle and in phase it is exactly as loud as one microphone. */
+struct MicMix { std::vector<float> left, right, room; };
+
+inline MicMix mixMics(int cab, const MicSettings& one, const MicSettings& two, double fs)
+{
+    const MicSettings* mics[] { &one, &two };
+    std::vector<float> heard[2];
+    for (int m = 0; m < 2; ++m)
+        if (mics[m]->mic >= 0)
+            heard[m] = makeCabinetIR({ cab, mics[m]->mic, mics[m]->position, mics[m]->distance }, fs, false);
+
+    const size_t length = std::max(heard[0].size(), heard[1].size());
+    MicMix out;
+    out.left.assign(std::max<size_t>(length, 1), 0.0f);
+    out.right = out.room = out.left;
+    if (length == 0) return out;
+
+    // The loudness of the pair as they stand at 0 dB sets the scale, so that the level knobs are heard as levels
+    const float share = ! heard[0].empty() && ! heard[1].empty() ? 0.5f : 1.0f;
+    std::vector<float> unity(length, 0.0f);
+    for (const auto& h : heard)
+        for (size_t i = 0; i < h.size(); ++i) unity[i] += share * h[i];
+    auto scaled = unity;
+    normaliseIR(scaled, fs);
+    size_t loudest = 0;
+    for (size_t i = 1; i < length; ++i) if (std::abs(unity[i]) > std::abs(unity[loudest])) loudest = i;
+    const float scale = std::abs(unity[loudest]) > 0 ? scaled[loudest] / unity[loudest] : 1.0f;
+
+    for (int m = 0; m < 2; ++m)
+    {
+        const auto& s = *mics[m];
+        const float g = scale * share * (float) (dbToGain(s.levelDb) * (s.flip ? -1.0 : 1.0));
+        const float l = g * (float) std::min(1.0, 1.0 - s.pan / 100.0), r = g * (float) std::min(1.0, 1.0 + s.pan / 100.0);
+        const float toRoom = s.toRoom ? g * (float) dbToGain(s.roomDb) : 0.0f;
+        for (size_t i = 0; i < heard[m].size(); ++i)
+        {
+            out.left[i] += l * heard[m][i];
+            out.right[i] += r * heard[m][i];
+            out.room[i] += toRoom * heard[m][i];
+        }
+    }
+    return out;
 }
 }

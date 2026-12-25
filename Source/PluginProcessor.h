@@ -6,6 +6,7 @@
 #include "dsp/Cabinet.h"
 #include "dsp/Dynamics.h"
 #include "dsp/Pitch.h"
+#include "dsp/Delay.h"
 #include "dsp/Reverb.h"
 #include "update/Updater.h"
 
@@ -30,7 +31,7 @@ public:
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 4.0; }
+    double getTailLengthSeconds() const override { return 8.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -55,6 +56,8 @@ public:
 
     /** Rebuilds the cabinet if its settings changed (timer, or directly in tests). */
     void updateCabinet();
+    /** Microphone 1 or 2 of the guitar cabinet, as set now. */
+    vnd::MicSettings readMic(int number) const;
     /** Tells the host when quality or pitch changed the delay (timer, or directly in tests). */
     void updateLatency();
 
@@ -93,6 +96,8 @@ private:
     vnd::AmpSettings ampNow;
     vnd::Compressor compressor;
     vnd::RoomReverb reverb;
+    vnd::EchoDelay delay;
+    bool delayWas = false;
     int modelNow = -1, distTypeNow = 0, valveNow = 0;
     bool leadNow = true;
     vnd::BassChannel basses[2];
@@ -104,12 +109,17 @@ private:
     vnd::PitchShifter pitch;
     double oversampledRate(int quality) const { return currentRate * (double) oversampling[quality]->getOversamplingFactor(); }
 
-    juce::dsp::Convolution cabinet;
+    juce::dsp::Convolution cabinet, roomFeed;
+    vnd::RoomReverb micRoom;
+    juce::AudioBuffer<float> feed;
+    vnd::MicSettings loadedMics[2];
+    bool micRoomNow = false, micRoomWas = false;
+    std::atomic<bool> micRoomOn { false };
     juce::AudioBuffer<float> work;
     std::vector<float> gateGains, palmCuts;
     vnd::Biquad lowCut[2][2], highCut[2][2];
     double lowCutNow = 0, highCutNow = 0;
-    juce::SmoothedValue<float> inputGain, outputGain, width, cabMix, compMix, roomMix, tunerMute;
+    juce::SmoothedValue<float> inputGain, outputGain, width, cabMix, compMix, roomMix, delayMix, tunerMute;
     juce::AudioBuffer<float> dry;
 
     // User IR. It is stored inside the session, so projects open on another computer.

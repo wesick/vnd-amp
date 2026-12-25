@@ -32,7 +32,7 @@ public:
             g.setColour(colours::text); g.setFont(uiFont(28, true, 0.12f));
             g.drawText(i == 0 ? "GUITAR" : "BASS", r.withTrimmedTop(r.getHeight() - 92).withHeight(40), juce::Justification::centred);
             g.setColour(colours::dim); g.setFont(uiFont(14, false));
-            g.drawText(i == 0 ? "12 amps" : "4 amps", r.withTrimmedTop(r.getHeight() - 50).withHeight(24), juce::Justification::centred);
+            g.drawText(i == 0 ? "6 amps" : "4 amps", r.withTrimmedTop(r.getHeight() - 50).withHeight(24), juce::Justification::centred);
         }
     }
 
@@ -75,8 +75,9 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        g.fillAll(colours::bar);
-        g.setColour(colours::line); g.fillRect(0, 0, 1, getHeight()); g.fillRect(0, 45, getWidth(), 1);
+        const auto panel = getLocalBounds().toFloat().reduced(0.5f);
+        g.setColour(juce::Colour(0xc8141416)); g.fillRoundedRectangle(panel, 22);
+        g.setColour(juce::Colours::white.withAlpha(0.13f)); g.drawRoundedRectangle(panel, 22, 1);
         g.setColour(colours::text); g.setFont(uiFont(13, true, 0.04f));
         g.drawText("CABINET", 0, 0, getWidth(), 45, juce::Justification::centred);
         static const char* const names[] { "8 x 10", "4 x 10", "1 x 15", "DI" };

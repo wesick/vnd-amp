@@ -5,14 +5,14 @@
 #include "gui/Controls.h"
 #include "gui/Screens.h"
 #include "gui/BassParts.h"
+#include "gui/CabView.h"
 
-/** Everything is laid out once at 1540 x 780 and scaled with the window. */
+/** Everything is laid out once at 1410 x 780 and scaled with the window. */
 class MainPanel : public juce::Component,
                   public juce::FileDragAndDropTarget
 {
 public:
-    static constexpr int barHeight = 54, toolHeight = 109, listWidth = 210,
-                         designWidth = listWidth + stage::width, designHeight = barHeight + stage::height + toolHeight;
+    static constexpr int designWidth = 1410, designHeight = 780;
 
     explicit MainPanel(VND_AMPSAudioProcessor&);
     ~MainPanel() override;
@@ -24,8 +24,7 @@ public:
     /** Turns the amp to stage::front, stage::back or stage::pedals. */
     void turnTo(int view);
     void showTuner(bool);
-    /** The guitar window, or the wider bass window with its cabinet column. */
-    int widthNow() const { return designWidth + (bass ? CabColumn::width : 0); }
+    int widthNow() const { return designWidth; }
     std::function<void()> onWidthChange;
     /** One picture of the animation; the time is in seconds. */
     void animate(double now);
@@ -35,6 +34,8 @@ private:
     struct Page : juce::Component { Page() { setInterceptsMouseClicks(false, true); } };
 
     PhotoKnob& addKnob(juce::Component& parent, const char* id, double x, double y, double z, double r);
+    void addPedalKnob(juce::Component& board, const char* id, float x, float y, float radius);
+    void addFootswitch(juce::Component& board, const char* id, float x, float y);
     PhotoKnob& addToolKnob(const char* id, const juce::String& name, int x);
     juce::ComboBox& addCombo(juce::Component& parent, const char* id, juce::Rectangle<int> bounds, bool onPicture);
     void choose(const char* id, float plainValue);
@@ -47,20 +48,38 @@ private:
     void showPage(int which, bool shown);
     void fillPresets();
     void makeBassControls();
+    void makeBackdrop();
+    /** The guitar's Cab / IR tab takes the whole window under the top row, toolbar included. */
+    void showCabPage(bool);
+    std::vector<juce::Component*> underCab;
+    void paintTop(juce::Graphics&);
+    /** The floating plates of the top row, over the picture. */
+    struct Glass : juce::Component
+    {
+        explicit Glass(MainPanel& m) : panel(m) { setInterceptsMouseClicks(false, false); }
+        void paint(juce::Graphics& g) override { panel.paintTop(g); }
+        MainPanel& panel;
+    };
 
     VND_AMPSAudioProcessor& processor;
     Look look;
     stage::Stage picture;
     Page pages[2][stage::numViews];       // guitar, bass
-    CabScreen cabScreen;
+    CabScreen cabScreen;          // the bass side's
+    CabView cabView;              // the guitar side's
     TunerScreen tunerScreen;
     AmpList ampList;
+    PedalChain chain;
+    Glass top { *this };
+    juce::Image backdrop;
     CabColumn cabColumn;
     StartScreen startScreen;
     juce::TextButton guitarKey { "GUITAR" }, bassKey { "BASS" };
-    juce::ToggleButton compOn { "COMPRESSOR" }, bassValveOn { "VALVE POWER" };
-    APVTS::ButtonAttachment compLink, bassValveLink;
+    juce::ToggleButton bassValveOn { "VALVE POWER" };
+    APVTS::ButtonAttachment bassValveLink;
     juce::OwnedArray<juce::TextButton> bassValveKeys;
+    PhotoKnob* bassKnobs[stage::numBassKnobs] {};
+    ChannelKey bassPhotoKeys[5] { ChannelKey("Key 1"), ChannelKey("Key 2"), ChannelKey("Key 3"), ChannelKey("Key 4"), ChannelKey("Key 5") };
     std::vector<juce::Component*> guitarTools, bassTools;
     bool bass = false;
     ValueTag tag;
@@ -72,7 +91,6 @@ private:
     juce::OwnedArray<juce::TextButton> viewTabs, qualityKeys, valveKeys;
     PhotoKnob *micPos[2] {}, *micDist[2] {}, *frontKnobs[stage::numFront] {};
     ChannelKey rhythmKey { "Rhythm" }, leadKey { "Lead" }, brightKey { "Bright" };
-    juce::Image toolKnob;
 
     juce::TextButton updateKey;
     vnd::update::State updateShown = vnd::update::State::quiet;
@@ -81,7 +99,7 @@ private:
     std::vector<int> presetOrder;
     juce::TextButton previousPreset { "<" }, nextPreset { ">" };
     TurnButton turnLeft { false }, turnRight { true };
-    PedalsButton pedalsKey;
+    juce::TextButton pedalsKey { "Pedals" };
     juce::ToggleButton gateOn { "NOISE GATE" }, palmOn { "PALM MUTE" }, valveOn { "VALVE POWER" };
     APVTS::ButtonAttachment gateLink, palmLink, valveLink;
     juce::TextButton pitchDown { "-" }, pitchUp { "+" }, tunerKey { "TUNE" };

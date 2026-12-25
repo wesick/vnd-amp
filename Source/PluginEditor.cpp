@@ -2,51 +2,58 @@
 
 namespace
 {
-constexpr int toolTop = MainPanel::barHeight + stage::height, toolKnobSize = 66;
-constexpr double pedalX[] { -4.35, -1.45, 1.45, 4.35 };
+constexpr int toolTop = 678, toolKnobSize = 48;
 
-const juce::Rectangle<int> inMeter { 88, toolTop + 34, 7, 54 }, outMeter { 1315, toolTop + 34, 7, 54 }, palmMeter { 531, toolTop + 34, 7, 54 },
-                           pitchValue { 915, toolTop + 38, 58, 32 };
+const juce::Rectangle<int> inMeter { 98, toolTop + 26, 7, 48 }, outMeter { 1302, toolTop + 26, 7, 48 }, palmMeter { 529, toolTop + 26, 7, 48 },
+                           pitchValue { 915, toolTop + 28, 58, 32 }, toolPlate { 20, toolTop, 1370, 94 },
+                           logoPlate { 20, 16, 150, 48 }, centrePlate { 375, 16, 660, 48 }, sidePlate { 1240, 16, 150, 48 };
 
-/** Cuts one photographed knob out, with soft edges, so the toolbar can use it. */
-juce::Image cutOut(const juce::Image& photo, juce::Rectangle<float> area)
+void plate(juce::Graphics& g, juce::Rectangle<int> area, float round, juce::uint32 colour)
 {
-    const float scale = (float) photo.getWidth() / (float) stage::width;
-    const auto source = (area * scale).toNearestInt();
-    juce::Image result(juce::Image::ARGB, source.getWidth(), source.getHeight(), true);
-    const float c = (float) source.getWidth() * 0.5f;
-    for (int y = 0; y < result.getHeight(); ++y)
-        for (int x = 0; x < result.getWidth(); ++x)
-        {
-            const float d = std::hypot((float) x - c + 0.5f, (float) y - c + 0.5f) / c;
-            result.setPixelAt(x, y, photo.getPixelAt(source.getX() + x, source.getY() + y).withAlpha(juce::jlimit(0.0f, 1.0f, (1.0f - d) / 0.14f)));
-        }
-    return result;
+    const auto r = area.toFloat().reduced(0.5f);
+    g.setColour(juce::Colour(colour)); g.fillRoundedRectangle(r, round);
+    g.setColour(juce::Colours::white.withAlpha(0.13f)); g.drawRoundedRectangle(r, round, 1);
 }
 }
 
 MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
-    : processor(p), cabScreen(p), gateLink(p.parameters, "gateOn", gateOn), palmLink(p.parameters, "palmOn", palmOn),
+    : processor(p), cabScreen(p), cabView(p), gateLink(p.parameters, "gateOn", gateOn), palmLink(p.parameters, "palmOn", palmOn),
       valveLink(p.parameters, "valveOn", valveOn),
-      compLink(p.parameters, "b_compOn", compOn), bassValveLink(p.parameters, "b_valveOn", bassValveOn),
+      bassValveLink(p.parameters, "b_valveOn", bassValveOn),
       screenRefresh(this, [this](double now) { animate(now); })
 {
     setLookAndFeel(&look);
     setOpaque(true);
     setSize(designWidth, designHeight);
 
-    const juce::Rectangle<int> stageArea { listWidth, barHeight, stage::width, stage::height };
+    const juce::Rectangle<int> stageArea { 0, 0, stage::width, stage::height };
     picture.setBounds(stageArea);
+    picture.setTransform(stage::inWindow());
     addAndMakeVisible(picture);
-    for (auto& side : pages) for (auto& page : side) { page.setBounds(stageArea); addChildComponent(page); }
-    // The transform works in the window, so it has to start from the corner of the stage
-    const auto corner = stageArea.getPosition().toFloat();
-    for (auto& side : pages) side[stage::back].setTransform(juce::AffineTransform::translation(-corner).followedBy(stage::closer()).translated(corner));
+    for (auto& side : pages)
+        for (int i = 0; i < stage::numViews; ++i)
+        {
+            side[i].setBounds(stageArea);
+            side[i].setTransform(i == stage::back ? stage::closer().followedBy(stage::inWindow()) : stage::inWindow());
+            addChildComponent(side[i]);
+        }
     pages[0][view].setVisible(true);
+    cabView.setBounds(0, 0, designWidth, designHeight);
+    cabView.onAttention = [this](PhotoKnob& knob) { tag.follow(knob); };
+    addChildComponent(cabView);
+    top.setBounds(0, 0, designWidth, 70);
+    addAndMakeVisible(top);
 
-    ampList.setBounds(0, barHeight, listWidth, stage::height);
+    ampList.setBounds(0, 601, designWidth, 70);
     ampList.onChoose = [this](int m) { chooseAmp(m); };
     addAndMakeVisible(ampList);
+    chain.setBounds(505, 601, 400, 70);
+    chain.onToggle = [this](int i)
+    {
+        const char* id = bass ? (i == 0 ? "b_compOn" : "b_drvOn") : (i == 0 ? "odOn" : i == 1 ? "delayOn" : "roomOn");
+        choose(id, processor.parameters.getRawParameterValue(id)->load() > 0.5f ? 0.0f : 1.0f);
+    };
+    addChildComponent(chain);
 
     // Front
     const char* const front[] { "gain", "tight", "bass", "mid", "treble", "presence", "depth", "master", "drive", "hiMid", "spring" };
@@ -64,125 +71,112 @@ MainPanel::MainPanel(VND_AMPSAudioProcessor& p)
     brightKey.onClick = [this] { choose("bright", processor.parameters.getRawParameterValue("bright")->load() > 0.5f ? 0.0f : 1.0f); };
     pages[0][stage::front].addChildComponent(brightKey);
 
-    // Back
-    micPos[0] = &addKnob(pages[0][stage::back], "micPos", 2.72, 1.42, 1.60, 0.31);
-    micDist[0] = &addKnob(pages[0][stage::back], "micDist", 4.42, 1.42, 1.60, 0.31);
-    addKnob(pages[0][stage::back], "loCut", 2.72, 0.10, 1.60, 0.31);
-    addKnob(pages[0][stage::back], "hiCut", 4.42, 0.10, 1.60, 0.31);
-    addKnob(pages[0][stage::back], "width", 2.72, -1.22, 1.60, 0.31);
-    const auto cabLamp = stage::project(4.42, -1.22, 1.70);
-    pages[0][stage::back].addAndMakeVisible(switches.add(new PhotoSwitch(p.parameters, "cabOn", stage::project(4.42, -1.22, 1.65, 0.28, 0.28), cabLamp, 9.0f, colours::red)));
-    cabScreen.setBounds(stage::project(-1.86, 0.0, 1.62, 3.34, 1.80).toNearestInt());
-    pages[0][stage::back].addAndMakeVisible(cabScreen);
-
-    // Pedals
-    struct PedalKnob { const char* id; int pedal; double x, y; };
-    for (const auto& k : { PedalKnob { "compAmt", 0, -.56, 1.45 }, { "compAtk", 0, .56, 1.45 }, { "compLvl", 0, 0, .26 },
-                           PedalKnob { "odDrive", 1, -.56, 1.45 }, { "odTone", 1, .56, 1.45 }, { "odLevel", 1, 0, .26 },
-                           PedalKnob { "distDrive", 2, -.56, 1.45 }, { "distTone", 2, .56, 1.45 }, { "distMid", 2, -.56, .26 }, { "distLevel", 2, .56, .26 },
-                           PedalKnob { "roomMix", 3, -.56, 1.30 }, { "roomDecay", 3, .56, 1.30 } })
-        addKnob(pages[0][stage::pedals], k.id, pedalX[k.pedal] + k.x, k.y - 0.10, 0.64, k.pedal == 3 ? 0.31 : 0.27);
-    const char* const pedalIDs[] { "compOn", "odOn", "distOn", "roomOn" };
-    for (int i = 0; i < 4; ++i)
-        pages[0][stage::pedals].addAndMakeVisible(switches.add(new PhotoSwitch(p.parameters, pedalIDs[i],
-            stage::project(pedalX[i], -1.72, 0.75, 0.34, 0.34), stage::project(pedalX[i] + 0.84, -1.72, 0.70), 6.0f, colours::red)));
-    addCombo(pages[0][stage::pedals], "distType", stage::project(pedalX[2], -0.78, 0.65, 0.85, 0.14).toNearestInt(), true);
-    addCombo(pages[0][stage::pedals], "roomType", stage::project(pedalX[3], 0.10, 0.65, 0.85, 0.14).toNearestInt(), true);
+    // Pedals: overdrive, delay and room. Knobs and switches lie on the rendered picture
+    {
+        auto& board = pages[0][stage::pedals];
+        struct PedalKnob { const char* id; float x, y, radius; };
+        for (const auto& k : { PedalKnob { "odDrive", 250, 310, 36 }, { "odTone", 415, 310, 36 }, { "odLevel", 327, 417, 30 },
+                               PedalKnob { "delayTime", 708, 277, 40 }, { "delayMix", 916, 277, 40 }, { "delayFb", 812, 384, 33 },
+                               PedalKnob { "roomMix", 1253, 262, 52 }, { "roomDecay", 1500, 262, 52 } })
+            addPedalKnob(board, k.id, k.x, k.y, k.radius);
+        addFootswitch(board, "odOn", 320, 650);
+        addFootswitch(board, "delayOn", 808, 660);
+        addFootswitch(board, "roomOn", 1398, 660);
+        const auto display = stage::onBoard(1387, 449);
+        auto& room = addCombo(board, "roomType", juce::Rectangle<float>(230, 44).withCentre(display).toNearestInt(), true);
+        room.setColour(juce::ComboBox::textColourId, juce::Colour(0xff35d0ff));
+    }
 
     // Top bar
     fillPresets();
     presets.setTextWhenNothingSelected("Presets");
     presets.onChange = [this] { processor.applyPreset(presets.getSelectedId() - 1); };
-    presets.setBounds(48, 12, 270, 30);
-    previousPreset.setBounds(14, 12, 30, 30); nextPreset.setBounds(322, 12, 30, 30);
+    previousPreset.setBounds(385, 23, 34, 34); presets.setBounds(422, 23, 236, 34); nextPreset.setBounds(661, 23, 34, 34);
     previousPreset.onClick = [this] { stepPreset(-1); };
     nextPreset.onClick = [this] { stepPreset(1); };
     for (auto* c : std::initializer_list<juce::Component*> { &presets, &previousPreset, &nextPreset }) addAndMakeVisible(c);
     const char* const viewNames[] { "AMP", "CAB / IR" };
-    for (int i = 0, x = stageArea.getCentreX() - 103; i < 2; ++i, x += 106)
+    for (int i = 0; i < 2; ++i)
     {
         auto* b = viewTabs.add(new juce::TextButton(viewNames[i]));
-        b->setBounds(x, 12, 100, 30);
+        b->getProperties().set("tab", true);
+        b->setBounds(i == 0 ? 714 : 924, 23, 100, 34);
         b->onClick = [this, i] { turnTo(i); };
         addAndMakeVisible(b);
     }
     viewTabs[0]->setToggleState(true, juce::dontSendNotification);
-    turnLeft.setBounds(stageArea.getX() + 12, barHeight + 290, 44, 44);
-    turnRight.setBounds(stageArea.getRight() - 56, barHeight + 290, 44, 44);
-    // The arrows turn the amp around; the pedals have a button of their own below it
-    for (auto* b : { &turnLeft, &turnRight }) { b->onClick = [this] { turnTo(view == stage::front ? stage::back : stage::front); }; addAndMakeVisible(b); }
-    pedalsKey.setBounds(juce::Rectangle<int>(178, 34).withCentre({ stageArea.getCentreX(), stageArea.getBottom() - 25 }));
+    pedalsKey.getProperties().set("tab", true);
+    pedalsKey.setBounds(819, 23, 100, 34);
     pedalsKey.onClick = [this] { turnTo(view == stage::pedals ? stage::front : stage::pedals); };
     addAndMakeVisible(pedalsKey);
+    turnLeft.setBounds(14, 318, 44, 44);
+    // The arrows turn the amp around; the pedals have their own tab
+    for (auto* b : { &turnLeft, &turnRight }) { b->onClick = [this] { turnTo(view == stage::front ? stage::back : stage::front); }; addAndMakeVisible(b); }
 
     // Only there when a newer version is out
-    updateKey.setBounds(designWidth - 304, 12, 290, 30);
+    updateKey.setBounds(designWidth - 310, 76, 290, 30);
     updateKey.onClick = [this] { processor.updater->install(); };
     addChildComponent(updateKey);
     processor.updater->check();
 
     // Toolbar
-    {
-        stage::Pictures photos;
-        toolKnob = cutOut(photos.get("back"), micPos[0]->photoArea().transformedBy(stage::closer()));
-    }
-    addToolKnob("inGain", "INPUT", 16);
-    addCombo(*this, "inMode", { 14, toolTop + 7, 104, 19 }, false);
+    addToolKnob("inGain", "INPUT", 40);
+    addCombo(*this, "inMode", { 34, toolTop + 5, 96, 19 }, false);
     gateOn.setBounds(142, toolTop + 6, 130, 20);
-    addToolKnob("gateThr", "THRESHOLD", 146); addToolKnob("gateRel", "RELEASE", 222);
+    addToolKnob("gateThr", "THRESHOLD", 154); addToolKnob("gateRel", "RELEASE", 226);
     palmOn.setBounds(317, toolTop + 6, 130, 20);
     {
         const char* const ids[] { "palmAmt", "palmSens", "palmFreq" };
         const char* const titles[] { "AMOUNT", "SENSE", "FREQ" };
-        for (int i = 0; i < 3; ++i) { guitarTools.push_back(&addToolKnob(ids[i], titles[i], 319 + i * 70)); toolLabels.back().side = 0; }
+        for (int i = 0; i < 3; ++i) { guitarTools.push_back(&addToolKnob(ids[i], titles[i], 326 + i * 70)); toolLabels.back().side = 0; }
     }
     valveOn.setBounds(576, toolTop + 6, 150, 20);
     guitarTools.insert(guitarTools.end(), { &palmOn, &valveOn });
-    bassTools.insert(bassTools.end(), { &compOn, &bassValveOn });
+    bassTools.push_back(&bassValveOn);
     const auto valves = processor.parameters.getParameter("valve")->getAllValueStrings();
     for (int i = 0; i < valves.size(); ++i)
     {
         auto* b = valveKeys.add(new juce::TextButton(valves[i].toUpperCase()));
-        b->setBounds(576 + i * 75, toolTop + 38, 70, 32);
+        b->setBounds(576 + i * 75, toolTop + 30, 70, 30);
         b->onClick = [this, i] { choose("valve", (float) i); if (! valveOn.getToggleState()) choose("valveOn", 1); };
         addAndMakeVisible(b);
         guitarTools.push_back(b);
     }
     toolTitles.push_back({ "PITCH", { 875, toolTop + 6, 138, 20 } });
-    toolLabels.push_back({ "SEMITONES", { 875, toolTop + 84, 138, 16 } });
-    pitchDown.setBounds(879, toolTop + 38, 32, 32); pitchUp.setBounds(977, toolTop + 38, 32, 32);
+    toolLabels.push_back({ "SEMITONES", { 875, toolTop + 74, 138, 16 } });
+    pitchDown.setBounds(879, toolTop + 28, 32, 32); pitchUp.setBounds(977, toolTop + 28, 32, 32);
     const auto step = [this](int by) { choose("pitch", juce::jlimit(-4.0f, 4.0f, processor.parameters.getRawParameterValue("pitch")->load() + (float) by)); };
     pitchDown.onClick = [step] { step(-1); };
     pitchUp.onClick = [step] { step(1); };
     toolTitles.push_back({ "TUNER", { 1022, toolTop + 6, 96, 20 } });
-    toolLabels.push_back({ "MUTES SOUND", { 1012, toolTop + 84, 116, 16 } });
-    tunerKey.setBounds(1028, toolTop + 38, 84, 32);
+    toolLabels.push_back({ "MUTES SOUND", { 1012, toolTop + 74, 116, 16 } });
+    tunerKey.setBounds(1028, toolTop + 28, 84, 32);
     tunerKey.onClick = [this] { showTuner(! processor.tunerOn); };
     toolTitles.push_back({ "QUALITY", { 1150, toolTop + 6, 110, 20 } });
-    toolLabels.push_back({ "OVERSAMPLING", { 1145, toolTop + 84, 120, 16 } });
+    toolLabels.push_back({ "OVERSAMPLING", { 1145, toolTop + 74, 120, 16 } });
     for (int i = 0; i < 2; ++i)
     {
         auto* b = qualityKeys.add(new juce::TextButton(i == 0 ? "x4" : "x8"));
-        b->setBounds(1155 + i * 51, toolTop + 38, 48, 32);
+        b->setBounds(1155 + i * 51, toolTop + 28, 48, 32);
         b->onClick = [this, i] { choose("quality", (float) i); };
         addAndMakeVisible(b);
     }
-    addToolKnob("output", "OUTPUT", 1328);
-    dividers = { 128, 302, 552, 876, 1012, 1128, 1282 };
+    addToolKnob("output", "OUTPUT", 1324);
+    dividers = { 130, 302, 552, 876, 1012, 1128, 1282 };
     for (auto* c : std::initializer_list<juce::Component*> { &gateOn, &palmOn, &valveOn, &pitchDown, &pitchUp, &tunerKey }) addAndMakeVisible(c);
     makeBassControls();
 
     int i = 0;
     for (auto* b : { &guitarKey, &bassKey })
     {
-        b->setBounds(designWidth - 162 + i * 75, 12, 72, 30);
+        b->getProperties().set("tab", true);
+        b->setBounds(1247 + i * 70, 23, i == 0 ? 68 : 66, 34);
         b->onClick = [this, i] { chooseSide(i); };
         addAndMakeVisible(b);
         ++i;
     }
-    updateKey.setTopLeftPosition(designWidth - 456, 12);
 
-    tunerScreen.setBounds(juce::Rectangle<int>(620, 250).withCentre(stageArea.getCentre()));
+    tunerScreen.setBounds(juce::Rectangle<int>(620, 250).withCentre({ designWidth / 2, 340 }));
     tunerScreen.onClose = [this] { showTuner(false); };
     addChildComponent(tunerScreen);
     addChildComponent(tag);
@@ -207,11 +201,25 @@ PhotoKnob& MainPanel::addKnob(juce::Component& parent, const char* id, double x,
     return *k;
 }
 
+/** A knob of a pedal: its place and size in the rendered picture (1800 x 925). Only the mark on it is drawn. */
+void MainPanel::addPedalKnob(juce::Component& board, const char* id, float x, float y, float radius)
+{
+    auto& knob = addKnob(board, id, 0, 0, 0, 0.31);
+    knob.setFace({}, { false, 0, 225.0, -45.0, 0.22f, 0.92f, 0.15f, 0xff101013 });
+    knob.placeOnPhoto(stage::onBoard(x, y), radius / 1.5f);
+}
+
+void MainPanel::addFootswitch(juce::Component& board, const char* id, float x, float y)
+{
+    const auto at = stage::onBoard(x, y);
+    board.addAndMakeVisible(switches.add(new PhotoSwitch(processor.parameters, id, juce::Rectangle<float>(76, 84).withCentre(at), at, 0.0f, colours::red)));
+}
+
 PhotoKnob& MainPanel::addToolKnob(const char* id, const juce::String& name, int x)
 {
     auto& k = addKnob(*this, id, 2.72, 1.42, 1.60, 0.31);
-    k.useAsSticker(toolKnob, { x, toolTop + 25, toolKnobSize, toolKnobSize });
-    toolLabels.push_back({ name, { x - 12, toolTop + 88, toolKnobSize + 24, 16 } });
+    k.useAsDial({ x, toolTop + 26, toolKnobSize, toolKnobSize }, &look.accent);
+    toolLabels.push_back({ name, { x - 12, toolTop + 74, toolKnobSize + 24, 16 } });
     return k;
 }
 
@@ -246,8 +254,22 @@ void MainPanel::stepPreset(int by)
 void MainPanel::makeBassControls()
 {
     auto& front = pages[1][stage::front];
-    const char* const amp[] { "b_gain", "b_blend", "b_bass", "b_loMid", "b_hiMid", "b_treble", "b_drive", "b_master" };
-    for (int i = 0; i < 8; ++i) addKnob(front, amp[i], (i - 3.5) * 1.10 - 0.12, -1.10, 1.64, 0.31);
+    const char* const amp[] { "b_gain", "b_clean", "b_bass", "b_loMid", "b_mid", "b_hiMid", "b_treble", "b_presence", "b_master", "b_midFreq" };
+    for (int i = 0; i < stage::numBassKnobs; ++i) bassKnobs[i] = &addKnob(front, amp[i], (i - 4.5) * 0.9, -1.10, 1.64, 0.2);
+    for (int i = 0; i < 5; ++i)
+    {
+        bassPhotoKeys[i].onClick = [this, i]
+        {
+            if (model < firstBassPicture || i >= (int) stage::bassKeys(model).size()) return;
+            const auto& key = stage::bassKeys(model)[(size_t) i];
+            const bool on = processor.parameters.getRawParameterValue(key.id)->load() > 0.5f;
+            choose(key.id, (float) (key.sets < 0 ? (on ? 0 : 1) : key.sets));
+            // BASS CUT and ULTRA LO are two ends of one switch
+            if (! on && juce::String(key.id) == "b_bassCut") choose("b_ultraLo", 0);
+            if (! on && juce::String(key.id) == "b_ultraLo") choose("b_bassCut", 0);
+        };
+        front.addChildComponent(bassPhotoKeys[i]);
+    }
 
     auto& back = pages[1][stage::back];
     micPos[1] = &addKnob(back, "micPos", 2.72, 1.42, 1.60, 0.31);
@@ -258,46 +280,31 @@ void MainPanel::makeBassControls()
     back.addAndMakeVisible(switches.add(new PhotoSwitch(processor.parameters, "cabOn", stage::project(4.42, -1.22, 1.65, 0.28, 0.28),
                                                         stage::project(4.42, -1.22, 1.70), 9.0f, colours::red)));
 
-    // The V-AMP 1000 is a rack unit across the top, DARK V is the pedal below it
-    auto& deck = pages[1][stage::pedals];
-    const char* const rack[] { "b_prePre", "b_preBuzz", "b_prePunch", "b_preCrunch", "b_preDrive", "b_preLow", "b_preHigh", "b_preLevel" };
-    for (int i = 0; i < 8; ++i) addKnob(deck, rack[i], -2.95 + 0.96 * i, 1.50, 0.64, 0.30);
-    const char* const dark[] { "b_darkLevel", "b_darkBlend", "b_darkDrive", "b_darkLow", "b_darkLoMid", "b_darkHiMid", "b_darkTreble" };
-    for (int i = 0; i < 7; ++i) addKnob(deck, dark[i], -3.3 + 1.1 * i, -0.78, 0.64, 0.31);
-    deck.addAndMakeVisible(switches.add(new PhotoSwitch(processor.parameters, "b_darkOn",
-        stage::project(0.0, -1.90, 0.75, 0.34, 0.34), stage::project(1.1, -1.90, 0.70), 6.0f, colours::red)));
-    deck.addAndMakeVisible(switches.add(new PhotoSwitch(processor.parameters, "b_preOn",
-        stage::project(4.62, 1.58, 0.75, 0.22, 0.22), stage::project(4.62, 1.02, 0.70), 6.0f, colours::red)));
-    const char* const switchIDs[] { "b_darkAttack", "b_darkGrunt" };
-    for (int i = 0; i < 2; ++i)
+    // Pedals: a gentle compressor and a drive, on their own rendered picture
     {
-        auto* box = combos.add(new juce::ComboBox());
-        const juce::String name(i == 0 ? "ATTACK " : "GRUNT ");
-        box->addItemList({ name + "CUT", name + "FLAT", name + "BOOST" }, 1);
-        box->setJustificationType(juce::Justification::centred);
-        comboLinks.add(new APVTS::ComboBoxAttachment(processor.parameters, switchIDs[i], *box));
-        box->setBounds(stage::project(i == 0 ? -2.5 : 2.7, -1.90, 0.65, 0.78, 0.16).toNearestInt());
-        deck.addAndMakeVisible(box);
+        auto& board = pages[1][stage::pedals];
+        struct PedalKnob { const char* id; float x, y, radius; };
+        for (const auto& k : { PedalKnob { "b_compAmt", 437, 268, 50 }, { "b_compLvl", 661, 268, 50 }, { "b_compAtk", 545, 388, 37 },
+                               PedalKnob { "b_drvDrive", 1045, 235, 52 }, { "b_drvBlend", 1312, 235, 52 },
+                               PedalKnob { "b_drvTone", 1045, 414, 45 }, { "b_drvLevel", 1318, 414, 45 } })
+            addPedalKnob(board, k.id, k.x, k.y, k.radius);
+        addFootswitch(board, "b_compOn", 540, 675);
+        addFootswitch(board, "b_drvOn", 1188, 675);
     }
 
-    // The compressor takes the place of the guitar's palm mute
-    compOn.setBounds(317, toolTop + 6, 140, 20);
-    const char* const comp[] { "b_compAmt", "b_compAtk", "b_compLvl" };
-    const char* const titles[] { "AMOUNT", "ATTACK", "LEVEL" };
-    for (int i = 0; i < 3; ++i) { bassTools.push_back(&addToolKnob(comp[i], titles[i], 319 + i * 70)); toolLabels.back().side = 1; }
     bassValveOn.setBounds(576, toolTop + 6, 150, 20);
     const auto valves = processor.parameters.getParameter("b_valve")->getAllValueStrings();
     for (int i = 0; i < valves.size(); ++i)
     {
         auto* b = bassValveKeys.add(new juce::TextButton(valves[i].toUpperCase()));
-        b->setBounds(576 + i * 75, toolTop + 38, 70, 32);
+        b->setBounds(576 + i * 75, toolTop + 30, 70, 30);
         b->onClick = [this, i] { choose("b_valve", (float) i); if (! bassValveOn.getToggleState()) choose("b_valveOn", 1); };
         addChildComponent(b);
         bassTools.push_back(b);
     }
-    for (auto* c : std::initializer_list<juce::Component*> { &compOn, &bassValveOn }) addChildComponent(c);
+    addChildComponent(bassValveOn);
 
-    cabColumn.setBounds(designWidth, barHeight, CabColumn::width, stage::height);
+    cabColumn.setBounds(designWidth - 140, 92, 122, 496);
     cabColumn.onChoose = [this](int cab) { choose("b_cab", (float) cab); choose("cabSrc", 0); choose("cabOn", 1); };
     addChildComponent(cabColumn);
 }
@@ -333,10 +340,14 @@ void MainPanel::showSide(bool bassSide)
     for (int s = 0; s < 2; ++s)
         for (int i = 0; i < stage::numViews; ++i) pages[s][i].setVisible(false);
     showPage(view, true);
-    pages[bass ? 1 : 0][stage::back].addAndMakeVisible(cabScreen);
+    showCabPage(false);
+    if (bass) pages[1][stage::back].addAndMakeVisible(cabScreen);
     cabScreen.setBass(bass);
     for (int i = 0; i < viewTabs.size(); ++i) viewTabs[i]->setToggleState(i == view, juce::dontSendNotification);
+    pedalsKey.setToggleState(false, juce::dontSendNotification);
     turnLeft.setVisible(true); turnRight.setVisible(true);
+    turnRight.setBounds(bass ? designWidth - 196 : designWidth - 58, 318, 44, 44);
+    ampList.setVisible(true); chain.setVisible(false);
     for (auto* c : guitarTools) c->setVisible(! bass);
     for (auto* c : bassTools) c->setVisible(bass);
     cabColumn.setVisible(bass);
@@ -346,11 +357,31 @@ void MainPanel::showSide(bool bassSide)
     presetShown = -2;
     model = -1;                       // the next picture is put up without a fade
     frameCount = 0;
-    setSize(widthNow(), designHeight);
-    for (auto* b : { &guitarKey, &bassKey }) b->setTopLeftPosition(widthNow() - 162 + (b == &bassKey ? 75 : 0), 12);
-    updateKey.setTopLeftPosition(widthNow() - 456, 12);
     startScreen.setBounds(getLocalBounds());
     if (onWidthChange != nullptr) onWidthChange();
+    repaint();
+}
+
+void MainPanel::showCabPage(bool on)
+{
+    if (on == cabView.isVisible()) return;
+    cabView.setVisible(on);
+    picture.setVisible(! on);
+    if (on)
+    {
+        cabView.refresh();
+        underCab.clear();
+        for (auto* c : getChildren())
+            if (c->isVisible() && c != &cabView && c->getY() >= toolTop) underCab.push_back(c);
+        for (auto* c : underCab) c->setVisible(false);
+        turnLeft.setVisible(false); turnRight.setVisible(false);
+    }
+    else
+    {
+        for (auto* c : underCab) c->setVisible(true);
+        underCab.clear();
+        turnLeft.setVisible(view != stage::pedals); turnRight.setVisible(view != stage::pedals);
+    }
     repaint();
 }
 
@@ -368,7 +399,8 @@ void MainPanel::chooseAmp(int newModel)
     if (newModel >= firstBassPicture)
     {
         if (newModel != model)
-            for (const char* id : { "b_gain", "b_blend", "b_bass", "b_loMid", "b_hiMid", "b_treble", "b_drive", "b_master" }) restart(id);
+            for (const char* id : { "b_gain", "b_clean", "b_bass", "b_loMid", "b_mid", "b_hiMid", "b_treble", "b_presence", "b_master",
+                                    "b_midFreq", "b_dirty", "b_ultraHi", "b_ultraLo", "b_bassCut", "b_power" }) restart(id);
         if (newModel != model) processor.currentPreset = -1;
         choose("b_model", (float) (newModel - firstBassPicture));
         return;
@@ -396,7 +428,11 @@ void MainPanel::turnTo(int target)
     showPage(view, true);
     picture.setView(view);
     for (int i = 0; i < viewTabs.size(); ++i) viewTabs[i]->setToggleState(i == view, juce::dontSendNotification);
+    pedalsKey.setToggleState(view == stage::pedals, juce::dontSendNotification);
     turnLeft.setVisible(view != stage::pedals); turnRight.setVisible(view != stage::pedals);
+    ampList.setVisible(view != stage::pedals); chain.setVisible(view == stage::pedals);
+    if (bass) cabColumn.setVisible(view != stage::pedals);
+    showCabPage(! bass && view == stage::back);
 }
 
 void MainPanel::showTuner(bool on)
@@ -435,6 +471,7 @@ void MainPanel::animate(double now)
         model = m;
         look.accent = cabScreen.accent = ampColour(model);
         ampList.setModel(model);
+        makeBackdrop();
         const auto face = picture.face();
         for (auto* key : { &rhythmKey, &leadKey }) key->setVisible(stage::hasChannels(model));
         brightKey.setVisible(stage::hasBright(model));
@@ -446,7 +483,36 @@ void MainPanel::animate(double now)
             frontKnobs[i]->setFace(face, stage::turning(model));
             frontKnobs[i]->placeOnPhoto({ spot.x, spot.y }, spot.radius);
         }
+        if (bass)
+        {
+            for (int i = 0; i < stage::numBassKnobs; ++i)
+            {
+                const auto spot = stage::bassKnobOnPhoto(model, i);
+                bassKnobs[i]->setVisible(spot.radius >= 0);
+                if (spot.radius < 0) continue;
+                bassKnobs[i]->setFace({}, stage::turning(model));
+                bassKnobs[i]->placeOnPhoto({ spot.x, spot.y }, spot.radius);
+                bassKnobs[i]->setArc(model == 13 && i < 2 ? juce::Colour(i == 0 ? 0xffff2f55 : 0xff4a6bff) : juce::Colours::transparentBlack);
+            }
+            const auto& keys = stage::bassKeys(model);
+            for (int i = 0; i < 5; ++i)
+            {
+                bassPhotoKeys[i].setVisible(i < (int) keys.size());
+                if (i < (int) keys.size()) bassPhotoKeys[i].setBounds(stage::onStage(keys[(size_t) i]).expanded(4).toNearestInt());
+            }
+        }
         repaint();
+    }
+    if (bass)
+    {
+        const auto& keys = stage::bassKeys(model);
+        int lights = 0;
+        for (size_t i = 0; i < keys.size(); ++i)
+        {
+            const bool on = get(keys[i].id) > 0.5f;
+            if (keys[i].sets == 0 ? ! on : on) lights |= 1 << i;
+        }
+        picture.setLights(lights);
     }
     picture.setChannel((int) get("channel"));
     picture.setBright(get("bright") > 0.5f);
@@ -455,8 +521,9 @@ void MainPanel::animate(double now)
     // The rest does not need every refresh of the screen
     if (frameCount++ % 2 != 0) return;
     cabScreen.refresh();
+    if (cabView.isVisible()) cabView.refresh();
     showUpdate();
-    for (auto* k : { micPos[0], micDist[0], micPos[1], micDist[1] }) if (k->isEnabled() == cabScreen.isUsingIR()) { k->setEnabled(! cabScreen.isUsingIR()); k->repaint(); }
+    for (auto* k : { micPos[0], micDist[0], micPos[1], micDist[1] }) if (k != nullptr && k->isEnabled() == cabScreen.isUsingIR()) { k->setEnabled(! cabScreen.isUsingIR()); k->repaint(); }
     if (const int preset = processor.currentPreset; preset != presetShown)
     {
         presetShown = preset;
@@ -464,10 +531,20 @@ void MainPanel::animate(double now)
     }
     if (const int pitch = (int) get("pitch"); pitch != pitchShown) { pitchShown = pitch; repaint(pitchValue); }
     for (int i = 0; i < qualityKeys.size(); ++i) qualityKeys[i]->setToggleState(i == (int) get("quality"), juce::dontSendNotification);
-    int pedalsOn = 0, bit = 1;
-    const auto pedalIDs = bass ? std::vector<const char*> { "b_darkOn", "b_preOn" } : std::vector<const char*> { "compOn", "odOn", "distOn", "roomOn" };
-    for (const char* id : pedalIDs) { if (get(id) > 0.5f) pedalsOn |= bit; bit *= 2; }
-    pedalsKey.show(view == stage::pedals, pedalsOn, look.accent, (int) pedalIDs.size());
+    {
+        const auto lit = [&](const char* id) { return get(id) > 0.5f; };
+        if (bass)
+        {
+            chain.show({ { "COMP", juce::Colour(0xffffb428), lit("b_compOn") }, { "DRIVE", juce::Colour(0xffb06cff), lit("b_drvOn") } });
+            picture.setPedals((lit("b_compOn") ? 1 : 0) | (lit("b_drvOn") ? 2 : 0));
+        }
+        else
+        {
+        chain.show({ { "OVERDRIVE", juce::Colour(0xffff5b4a), lit("odOn") }, { "DELAY", juce::Colour(0xff38e08a), lit("delayOn") },
+                          { "ROOM", juce::Colour(0xff35d0ff), lit("roomOn") } });
+        picture.setPedals((lit("odOn") ? 1 : 0) | (lit("delayOn") ? 2 : 0) | (lit("roomOn") ? 4 : 0));
+        }
+    }
     cabColumn.show(get("cabSrc") > 0.5f && cabScreen.isUsingIR() ? -1 : (int) get("b_cab"), look.accent);
     for (int i = 0; i < bassValveKeys.size(); ++i) bassValveKeys[i]->setToggleState(get("b_valveOn") > 0.5f && i == (int) get("b_valve"), juce::dontSendNotification);
     const bool valvesOn = get("valveOn") > 0.5f;
@@ -504,7 +581,7 @@ void MainPanel::updateMeters()
     fall(processor.outputPeak, outLevel, outMeter);
 
     if (const float r = processor.palmReductionDb.load(); ! bass && std::abs(r - reduction) > 0.05f) { reduction = r; repaint(palmMeter); }
-    if (const bool open = processor.gateOpen.load(); open != gateLight) { gateLight = open; repaint(276, toolTop + 6, 20, 20); }
+    if (const bool open = processor.gateOpen.load(); open != gateLight) { gateLight = open; repaint(272, toolTop + 6, 20, 20); }
 
     // Tubes warm up with the playing and cool down slowly
     const float wanted = juce::jlimit(0.0f, 1.0f, (juce::Decibels::gainToDecibels(outLevel, -60.0f) + 42.0f) / 36.0f);
@@ -514,18 +591,40 @@ void MainPanel::updateMeters()
     picture.setGlow(hot ? 0.12f + 0.88f * glow : 0.0f);
 }
 
+/** The amp picture far out of focus behind everything, its reflection, and the plate of the toolbar. */
+void MainPanel::makeBackdrop()
+{
+    backdrop = juce::Image(juce::Image::RGB, designWidth, designHeight, true);
+    juce::Graphics g(backdrop);
+    g.fillAll(colours::ground);
+    const auto photo = picture.photo(model);
+    const auto soft = photo.rescaled(180, 93, juce::Graphics::highResamplingQuality).rescaled(36, 19, juce::Graphics::highResamplingQuality)
+                           .convertedToFormat(juce::Image::RGB);
+    g.setImageResamplingQuality(juce::Graphics::highResamplingQuality);
+    g.drawImage(soft, getLocalBounds().toFloat().expanded(60.0f));
+    g.fillAll(juce::Colours::black.withAlpha(0.45f));
+    const float scale = 1.08f * (float) stage::width / (float) photo.getWidth(), foot = -10.0f + scale * (float) photo.getHeight();
+    g.setOpacity(0.22f);
+    g.drawImageTransformed(photo, juce::AffineTransform::scale(scale, -scale).translated(30.0f, 2.0f * foot + 10.0f));
+    g.setGradientFill(juce::ColourGradient(juce::Colours::transparentBlack, 0, foot, juce::Colours::black.withAlpha(0.75f), 0, (float) designHeight, false));
+    g.fillRect(0.0f, foot, (float) designWidth, (float) designHeight - foot);
+    plate(g, toolPlate, 26, 0x9c101012);
+}
+
+void MainPanel::paintTop(juce::Graphics& g)
+{
+    plate(g, logoPlate, 24, 0xc4141416); plate(g, centrePlate, 24, 0xc4141416); plate(g, sidePlate, 24, 0xc4141416);
+    g.setColour(juce::Colours::white); g.setFont(uiFont(15, true, 0.08f));
+    g.drawText("VND AMPS", logoPlate, juce::Justification::centred);
+    g.setColour(juce::Colours::white.withAlpha(0.18f)); g.fillRect(705, 28, 1, 24);
+}
+
 void MainPanel::paint(juce::Graphics& g)
 {
-    g.fillAll(colours::ground);
-    g.setColour(colours::line);
-    g.fillRect(0, barHeight - 1, getWidth(), 1);
-
-    const juce::Rectangle<int> tools { 0, toolTop, getWidth(), toolHeight };
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff222224), 0, (float) toolTop, juce::Colour(0xff161617), 0, (float) tools.getBottom(), false));
-    g.fillRect(tools);
-    g.setColour(juce::Colour(0xff3a3a3c)); g.fillRect(tools.withHeight(1));
-    g.setColour(colours::line);
-    for (int x : dividers) g.fillRect(x, toolTop + 16, 1, toolHeight - 32);
+    if (backdrop.isValid()) g.drawImageAt(backdrop, 0, 0); else g.fillAll(colours::ground);
+    if (cabView.isVisible()) return;          // it has its own bar
+    g.setColour(juce::Colours::white.withAlpha(0.10f));
+    for (int x : dividers) g.fillRect(x, toolTop + 18, 1, 58);
 
     g.setFont(uiFont(11.5f, true, 0.06f));
     g.setColour(colours::text);
@@ -536,7 +635,7 @@ void MainPanel::paint(juce::Graphics& g)
         if (t.side < 0 || t.side == (bass ? 1 : 0)) g.drawText(t.text, t.area, juce::Justification::centred);
 
     static const char* const valves[] { "", "EL34", "6L6", "EL84" };
-    g.drawText("STOCK TUBES OF THIS AMP:  " + juce::String(bass ? "6550" : valves[vnd::stockValve(model)]), 572, toolTop + 84, 300, 16, juce::Justification::centred);
+    g.drawText("STOCK TUBES OF THIS AMP:  " + juce::String(bass ? "6550" : valves[vnd::stockValve(model)]), 572, toolTop + 74, 300, 16, juce::Justification::centred);
 
     const auto meter = [&g](juce::Rectangle<int> r, float level)
     {
@@ -557,8 +656,8 @@ void MainPanel::paint(juce::Graphics& g)
     }
 
     // Lit while the gate lets the guitar through
-    if (gateLight) drawLamp(g, { 286, (float) toolTop + 16 }, 3, colours::green);
-    else { g.setColour(juce::Colour(0xff3b3a39)); g.fillEllipse(283, (float) toolTop + 13, 6, 6); }
+    if (gateLight) drawLamp(g, { 282, (float) toolTop + 16 }, 3, colours::green);
+    else { g.setColour(juce::Colour(0xff3b3a39)); g.fillEllipse(279, (float) toolTop + 13, 6, 6); }
 
     g.setColour(colours::screen); g.fillRoundedRectangle(pitchValue.toFloat(), 4);
     g.setColour(pitchShown == 0 ? colours::dim : look.accent); g.setFont(uiFont(19));

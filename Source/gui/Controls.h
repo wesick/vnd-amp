@@ -48,13 +48,11 @@ public:
         toLocal = juce::AffineTransform::translation(-(float) getX(), -(float) getY());
     }
 
-    /** Shows the same photographed knob somewhere else, for the toolbar. */
-    void useAsSticker(const juce::Image& picture, juce::Rectangle<int> bounds)
+    /** A drawn knob with a ring, for the toolbar. */
+    void useAsDial(juce::Rectangle<int> bounds, const juce::Colour* ringColour)
     {
-        sticker = picture;
+        dial = ringColour;
         setBounds(bounds);
-        toLocal = juce::AffineTransform::translation(-area.getX(), -area.getY())
-                      .scaled((float) bounds.getWidth() / area.getWidth(), (float) bounds.getHeight() / area.getHeight());
     }
 
     juce::Rectangle<float> photoArea() const { return area; }
@@ -74,6 +72,9 @@ public:
     /** A knob whose whole face turns, see stage::Turning. No picture: only the white mark turns. */
     void setFace(const juce::Image& picture, stage::Turning how) { face = picture; turning = how; repaint(); }
 
+    /** Lamps inside the knob that follow it. A transparent colour: none. */
+    void setArc(juce::Colour colour) { if (colour != arc) { arc = colour; repaint(); } }
+
     bool hitTest(int px, int py) override
     {
         return juce::Point<int>(px, py).toFloat().getDistanceFrom(getLocalBounds().toFloat().getCentre()) < 0.46f * (float) getWidth();
@@ -81,8 +82,24 @@ public:
 
     void paint(juce::Graphics& g) override
     {
-        if (sticker.isValid()) { g.setOpacity(1.0f); g.drawImage(sticker, getLocalBounds().toFloat()); }
-
+        if (dial != nullptr)
+        {
+            const auto m = getLocalBounds().toFloat().getCentre();
+            const float R = 0.5f * (float) getWidth() - 2.5f, at = juce::MathConstants<float>::pi * (1.25f + 1.5f * (float) valueToProportionOfLength(getValue()));
+            const auto disc = juce::Rectangle<float>(2 * R - 7, 2 * R - 7).withCentre(m);
+            g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3a3a40), m.x - 0.3f * R, m.y - 0.5f * R, juce::Colour(0xff131316), m.x + 0.4f * R, m.y + R, true));
+            g.fillEllipse(disc);
+            const auto ring = [&](float to, juce::Colour c)
+            {
+                juce::Path p; p.addCentredArc(m.x, m.y, R, R, 0, juce::MathConstants<float>::pi * 1.25f, to, true);
+                g.setColour(c); g.strokePath(p, juce::PathStrokeType(2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            };
+            ring(juce::MathConstants<float>::pi * 2.75f, juce::Colours::white.withAlpha(0.14f));
+            ring(at, dial->withAlpha(isEnabled() ? 1.0f : 0.3f));
+            g.setColour(juce::Colours::white.withAlpha(isMouseOverOrDragging() ? 1.0f : 0.88f));
+            g.drawLine({ m.getPointOnCircumference(R * 0.28f, at), m.getPointOnCircumference(R * 0.72f, at) }, 2.2f);
+            return;
+        }
         if (face.isValid() && photoRadius > 0)
         {
             const double turned = juce::jmap(valueToProportionOfLength(getValue()), turning.zero, turning.ten) - turning.painted;
@@ -104,7 +121,24 @@ public:
         const bool flat = photoRadius > 0;
         const auto from = flat ? onPhoto(photoRadius * turning.from) : at(r * 0.36), to = flat ? onPhoto(photoRadius * turning.to) : at(r * 0.76);
         const float thick = flat ? turning.thick * photoRadius : 0.105f * (float) r / 0.31f * 0.36f * 92.0f * std::sqrt(std::abs(toLocal.getDeterminant()));
-        juce::Path mark; mark.addLineSegment({ from, to }, thick);
+        const bool leds = flat && ! arc.isTransparent();
+        juce::Path mark; mark.addLineSegment(leds ? juce::Line<float>(onPhoto(photoRadius * 0.74f), onPhoto(photoRadius * 1.08f)) : juce::Line<float>(from, to), thick);
+        if (leds)
+        {
+            // Little lamps inside the knob, one for every number: they come on from 0 up to where the knob stands
+            const auto m = photoMiddle.transformedBy(toLocal);
+            const double set = valueToProportionOfLength(getValue());
+            for (int i = 0; i <= 10; ++i)
+            {
+                const float a = juce::MathConstants<float>::pi * (1.25f + 1.5f * (float) i / 10.0f);     // clockwise from straight up
+                const auto at = m.getPointOnCircumference(0.56f * photoRadius, a);
+                const float dot = 0.10f * photoRadius;
+                const bool on = set > 0.001 && (double) i / 10.0 <= set + 0.001;
+                if (on) { g.setColour(arc.withAlpha(0.35f)); g.fillEllipse(juce::Rectangle<float>(3.6f * dot, 3.6f * dot).withCentre(at)); }
+                g.setColour(on ? arc.brighter(0.5f) : arc.withAlpha(0.18f));
+                g.fillEllipse(juce::Rectangle<float>(1.7f * dot, 1.7f * dot).withCentre(at));
+            }
+        }
         g.setColour(juce::Colours::black.withAlpha(0.55f));
         g.fillPath(mark, juce::AffineTransform::translation(0.5f, 1.0f));
         g.setColour(juce::Colour(flat ? turning.colour : 0xfff1eee6).withMultipliedBrightness(isMouseOverOrDragging() ? 1.0f : 0.90f).withAlpha(isEnabled() ? 1.0f : 0.25f));
@@ -129,7 +163,9 @@ private:
     juce::Point<float> photoMiddle;
     float photoRadius = 0;
     juce::AffineTransform toLocal;
-    juce::Image sticker, face;
+    juce::Image face;
+    const juce::Colour* dial = nullptr;
+    juce::Colour arc { juce::Colours::transparentBlack };
     stage::Turning turning { false, 0, 225.0, -45.0 };
     APVTS::SliderAttachment attachment;
 };
@@ -239,15 +275,15 @@ public:
         const bool on = b.getToggleState();
         if (b.getProperties().contains("tab"))
         {
-            if (over && ! on) { g.setColour(juce::Colours::white.withAlpha(0.04f)); g.fillRoundedRectangle(r.reduced(2, 6), 4); }
-            if (on) { g.setColour(accent); g.fillRoundedRectangle(r.removeFromBottom(2.5f).reduced(12, 0), 1.2f); }
+            const float round = r.getHeight() * 0.5f;
+            if (on || over) { g.setColour(juce::Colours::white.withAlpha(on ? 0.15f : 0.06f)); g.fillRoundedRectangle(r, round); }
             return;
         }
         r.reduce(0.5f, 0.5f);
-        g.setColour(on ? accent.withMultipliedSaturation(0.8f).withMultipliedBrightness(0.42f) : juce::Colour(down ? 0xff39383a : over ? 0xff2e2e30 : 0xff242425));
-        g.fillRoundedRectangle(r, 4);
-        g.setColour(on ? accent.withAlpha(0.7f) : colours::line);
-        g.drawRoundedRectangle(r, 4, 1);
+        const float round = juce::jmin(14.0f, r.getHeight() * 0.5f);
+        g.setColour(on ? accent.withAlpha(0.20f) : juce::Colours::white.withAlpha(down ? 0.16f : over ? 0.11f : 0.06f));
+        g.fillRoundedRectangle(r, round);
+        if (on) { g.setColour(accent.withAlpha(0.85f)); g.drawRoundedRectangle(r, round, 1.2f); }
     }
 
     void drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& b) override
@@ -255,8 +291,7 @@ public:
         if (! b.getProperties().contains("display"))       // the pedals already have a photographed display
         {
             const auto r = juce::Rectangle<int>(w, h).toFloat().reduced(0.5f);
-            g.setColour(juce::Colour(0xff242425)); g.fillRoundedRectangle(r, 4);
-            g.setColour(colours::line); g.drawRoundedRectangle(r, 4, 1);
+            g.setColour(juce::Colours::white.withAlpha(0.07f)); g.fillRoundedRectangle(r, juce::jmin(12.0f, r.getHeight() * 0.5f));
         }
         juce::Path arrow;
         const float x = (float) w - 13, y = (float) h * 0.5f;
@@ -270,43 +305,6 @@ public:
         label.setBounds(4, 0, b.getWidth() - 24, b.getHeight());
         label.setFont(getComboBoxFont(b));
     }
-};
-
-/** Below the amp: opens the pedals and brings the amp back. Its lamps tell which pedals are on. */
-class PedalsButton : public juce::Button
-{
-public:
-    PedalsButton() : juce::Button("Pedals") { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
-
-    void show(bool pedalsInView, int pedalsOn, juce::Colour newAccent, int howMany = 4)
-    {
-        if (pedalsInView == open && pedalsOn == lit && newAccent == accent && howMany == count) return;
-        open = pedalsInView; lit = pedalsOn; accent = newAccent; count = howMany;
-        repaint();
-    }
-
-    void paintButton(juce::Graphics& g, bool over, bool down) override
-    {
-        const auto r = getLocalBounds().toFloat().reduced(1);
-        const float round = r.getHeight() * 0.5f;
-        g.setColour(juce::Colours::black.withAlpha(down ? 0.80f : over ? 0.72f : 0.60f)); g.fillRoundedRectangle(r, round);
-        g.setColour(accent.withAlpha(over ? 1.0f : 0.65f)); g.drawRoundedRectangle(r, round, 1.3f);
-        g.setColour(colours::text.withAlpha(over ? 1.0f : 0.9f));
-        g.setFont(uiFont(13, true, 0.10f));
-        if (open) { g.drawText("BACK TO AMP", r, juce::Justification::centred); return; }
-        g.drawText("PEDALS", r.withTrimmedRight(62), juce::Justification::centred);
-        for (int i = 0; i < count; ++i)
-        {
-            const juce::Point<float> at { r.getRight() - 26 - 14.0f * (float) (count - 1 - i), r.getCentreY() };
-            if (lit & (1 << i)) drawLamp(g, at, 3, colours::red);
-            else { g.setColour(juce::Colour(0xff4a4846)); g.fillEllipse(juce::Rectangle<float>(6, 6).withCentre(at)); }
-        }
-    }
-
-private:
-    bool open = false;
-    int lit = 0, count = 4;
-    juce::Colour accent { colours::amber };
 };
 
 /** Round arrow at the edge of the stage: shows the other side of the amp. */
@@ -331,4 +329,51 @@ public:
 
 private:
     const bool right;
+};
+
+/** Under the pedals: the chain as line drawings. A click switches a pedal on or off. */
+class PedalChain : public juce::Component
+{
+public:
+    struct Link { juce::String name; juce::Colour colour; bool on = false; };
+
+    PedalChain() { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+
+    std::function<void(int)> onToggle;
+
+    void show(std::vector<Link> now)
+    {
+        bool same = now.size() == links.size();
+        for (size_t i = 0; same && i < now.size(); ++i) same = now[i].name == links[i].name && now[i].on == links[i].on && now[i].colour == links[i].colour;
+        if (same) return;
+        links = std::move(now);
+        repaint();
+    }
+
+    void paint(juce::Graphics& g) override
+    {
+        for (int i = 0; i < (int) links.size(); ++i)
+        {
+            const auto& l = links[(size_t) i];
+            const auto c = l.on ? l.colour : juce::Colours::white.withAlpha(0.45f);
+            const float x = centre(i);
+            if (i > 0) { g.setColour(juce::Colours::white.withAlpha(0.22f)); g.drawLine(centre(i - 1) + 20, 24, x - 20, 24, 1.3f); }
+            g.setColour(c);
+            g.drawRoundedRectangle(x - 15, 2, 30, 44, 5, l.on ? 1.8f : 1.3f);
+            g.drawEllipse(x - 5, 31, 10, 10, 1.3f);
+            for (float k : { -6.0f, 6.0f }) g.drawEllipse(x + k - 3, 10, 6, 6, 1.2f);
+            g.setFont(uiFont(10, true, 0.14f));
+            g.drawText(l.name, juce::Rectangle<float>(100, 16).withCentre({ x, 58 }), juce::Justification::centred);
+        }
+    }
+
+    void mouseUp(const juce::MouseEvent& e) override
+    {
+        for (int i = 0; i < (int) links.size(); ++i)
+            if (std::abs((float) e.x - centre(i)) < 40 && onToggle != nullptr) onToggle(i);
+    }
+
+private:
+    float centre(int i) const { return 0.5f * (float) getWidth() + 110.0f * ((float) i - 0.5f * (float) (links.size() - 1)); }
+    std::vector<Link> links;
 };

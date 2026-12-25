@@ -17,13 +17,7 @@ main() {
       echo "0 $v 0 1.7 1800 925 200 $A/amp${v}hot.jpg"
     fi
     echo "0 $v 180 1 1800 925 200 $A/back$v.jpg"
-    if [[ "$ROOMS" == *" $v "* ]]; then
-      echo "1 $v 0 1 1800 925 200 $A/pedals$v.jpg"
-    elif [ "$v" = 13 ]; then            # the bass amps share one pedal deck of their own
-      echo "1 13 0 1 1800 925 240 $A/pedals13.jpg"
-    elif [ "$v" = 5 ]; then
-      echo "1 5 0 1 1800 925 240 $A/pedals.jpg"
-    fi
+    # the pedals: see pedalboard.mm and bassboard.mm
   done | while read -r line; do [ -f "${line##* }" ] || echo "$line"; done | "$STUDIO" studio.metal vandal-logo.png || exit 1
 
   # The small pictures in the list of amps
