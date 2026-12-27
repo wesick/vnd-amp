@@ -1,5 +1,5 @@
 // Offline checks of the whole plugin.
-// Usage: VND_TESTS [all | 0..17 | demos <folder for WAV files> | gui <folder for screenshots>]
+// Usage: VND_TESTS [all | 0..22 | quality | demos <folder for WAV files> | gui <folder for screenshots>]
 #include <JuceHeader.h>
 #include <complex>
 #include "../Source/PluginEditor.h"
@@ -413,16 +413,18 @@ void testPitchAndTuner(VND_AMPSAudioProcessor& p)
 
     p.applyPreset(presetNamed("V65 - Stage Metal"));
     const auto riff = palmMutes(1.0);
-    set(p, "quality", 0); const auto x4 = render(p, riff); const int l4 = p.getLatencySamples();
-    set(p, "quality", 1); const auto x8 = render(p, riff); const int l8 = p.getLatencySamples();
-    check(std::abs(db(rms(x4, 0, 1) / rms(x8, 0, 1))) < 0.5, "x4 and x8 sound alike, latency " + juce::String(l4) + " and " + juce::String(l8) + " samples");
+    set(p, "quality", VND_AMPSAudioProcessor::qualityX2); const auto x2 = render(p, riff); const int l2 = p.getLatencySamples();
+    set(p, "quality", VND_AMPSAudioProcessor::qualityX4); const auto x4 = render(p, riff); const int l4 = p.getLatencySamples();
+    set(p, "quality", VND_AMPSAudioProcessor::qualityX8); const auto x8 = render(p, riff); const int l8 = p.getLatencySamples();
+    check(std::abs(db(rms(x4, 0, 1) / rms(x8, 0, 1))) < 0.5 && std::abs(db(rms(x2, 0, 1) / rms(x8, 0, 1))) < 0.5,
+          "x2, x4 and x8 are equally loud, latency " + juce::String(l2) + ", " + juce::String(l4) + " and " + juce::String(l8) + " samples");
     set(p, "pitch", -2); render(p, riff); std::cout << "        latency with pitch: " << p.getLatencySamples() << " samples\n";
 
     // Everything switched while playing: no pops louder than the riff itself
     juce::MidiBuffer midi; Buffer b(2, 128); float peak = 0; set(p, "pitch", 0); p.prepareToPlay(fs, 128);
     for (int k = 0; k < 300; ++k)
     {
-        if (k % 20 == 0) set(p, "quality", (float) ((k / 20) % 2));
+        if (k % 20 == 0) set(p, "quality", (float) ((k / 20) % VND_AMPSAudioProcessor::numQualities));
         if (k % 30 == 0) set(p, "pitch", (float) ((k / 30) % 9 - 4));
         for (int i = 0; i < 128; ++i) for (int c = 0; c < 2; ++c) b.setSample(c, i, riff[(size_t) (k * 128 + i) % riff.size()]);
         p.processBlock(b, midi); p.updateLatency();
@@ -431,7 +433,7 @@ void testPitchAndTuner(VND_AMPSAudioProcessor& p)
     check(peak < 1.6 * x8.getMagnitude(0, x8.getNumSamples()), "switching pitch and quality while playing is clean");
     p.tunerOn = true; const auto muted = render(p, riff); p.tunerOn = false;
     check(muted.getMagnitude(0, muted.getNumSamples()) <= 0.0f, "tuner mutes the output");
-    set(p, "pitch", 0); set(p, "quality", 1);
+    set(p, "pitch", 0);
 }
 
 void testExtremes(VND_AMPSAudioProcessor& p)
@@ -466,8 +468,8 @@ void testExtremes(VND_AMPSAudioProcessor& p)
 
 void testAliasing(VND_AMPSAudioProcessor& p)
 {
-    std::cout << "Aliasing at high gain (3.1 kHz tone, cab off)\n";
-    p.applyPreset(0);
+    std::cout << "Aliasing at high gain (3.1 kHz tone, cab off), x8\n";
+    p.applyPreset(0); set(p, "quality", VND_AMPSAudioProcessor::qualityX8);
     for (auto [id, v] : { std::pair { "gateOn", 0.f }, { "palmOn", 0.f }, { "cabOn", 0.f }, { "gain", 8.f }, { "hiCut", 20000.f }, { "output", -12.f } }) set(p, id, v);     // down, away from the protection at the very end
     for (int m : { 9, 10, 11, 12 })
     {
@@ -691,14 +693,14 @@ static void measureLoad()
     window.reset();
     std::cout << "        first sound after " << juce::String(t1 - t0, 0) << " ms, window after " << juce::String(t2 - t1, 0) << " ms\n";
     const auto riff = palmMutes(3.0);
-    for (int q = 0; q < 2; ++q)
-        for (int m = 0; m < vnd::numModels; ++m)
+    for (int q : { (int) VND_AMPSAudioProcessor::qualityX2, (int) VND_AMPSAudioProcessor::qualityX4, (int) VND_AMPSAudioProcessor::qualityX8 })
+        for (int m = vnd::firstV; m < vnd::numModels; ++m)
         {
             p.applyPreset(0); set(p, "model", (float) m); set(p, "gain", 7); set(p, "quality", (float) q);
             p.prepareToPlay(fs, 64); render(p, riff, 64, false);
             const auto start = juce::Time::getMillisecondCounterHiRes();
             render(p, riff, 64, false);
-            std::cout << (m == 0 ? (q ? "        x8:" : "        x4:") : "") << juce::String((juce::Time::getMillisecondCounterHiRes() - start) / 30.0, 1).paddedLeft(' ', 6) << "%" << (m == vnd::numModels - 1 ? "\n" : "");
+            std::cout << (m == vnd::firstV ? "        " + p.parameters.getParameter("quality")->getCurrentValueAsText() + ":" : juce::String()) << juce::String((juce::Time::getMillisecondCounterHiRes() - start) / 30.0, 1).paddedLeft(' ', 6) << "%" << (m == vnd::numModels - 1 ? "\n" : "");
         }
 }
 
@@ -1360,6 +1362,38 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
         amp.onClick(); run(1.2);
         check(good, "amp, cabinet and pedals open from their buttons and lead back");
     }
+    {
+        // The gears: the palm mute's knobs and the settings
+        const auto find = [&](const juce::String& name) -> juce::Button&
+        {
+            for (auto* c : panel.getChildren()) if (auto* b = dynamic_cast<juce::Button*>(c); b != nullptr && b->getName() == name) return *b;
+            jassertfalse; std::abort();
+        };
+        const auto cards = [&] { int n = 0; for (auto* c : panel.getChildren()) if (dynamic_cast<console::Card*>(c) != nullptr && c->isVisible()) ++n; return n; };
+        auto &palm = find("Palm mute settings"), &settings = find("Settings");
+        bool good = cards() == 0;
+        set(p, "palmOn", 1); palm.onClick(); render(p, palmMutes(0.4)); run(0.3); save("8-palm"); good = good && cards() == 1 && palm.getToggleState();
+        // Only one drawer of the bar at a time
+        for (const char* name : { "Gate settings", "Power tube settings", "Pitch settings" })
+        {
+            auto& module = find(name);
+            module.onClick(); run(0.1); save("8-" + juce::String(name).upToFirstOccurrenceOf(" ", false, false).toLowerCase());
+            good = good && cards() == 1 && module.getToggleState() && ! palm.getToggleState();
+            module.onClick(); good = good && cards() == 0;
+        }
+        palm.onClick(); good = good && cards() == 1;
+        settings.onClick(); run(0.1); save("8-settings"); good = good && cards() == 2;
+        for (auto* c : panel.getChildren())
+            if (auto* card = dynamic_cast<console::Card*>(c))
+                for (auto* k : card->getChildren())
+                    if (auto* b = dynamic_cast<juce::TextButton*>(k); b != nullptr && b->getButtonText() == "x8") b->onClick();
+        good = good && (int) p.parameters.getRawParameterValue("quality")->load() == VND_AMPSAudioProcessor::qualityX8;
+        run(0.1); save("8-settings-x8"); set(p, "quality", VND_AMPSAudioProcessor::qualityX2);
+        panel.turnTo(1); run(0.2); good = good && cards() == 1 && ! palm.isVisible();      // the console of the cabinet has no palm mute
+        settings.onClick(); panel.turnTo(0); run(0.2); good = good && cards() == 0 && palm.isVisible() && ! palm.getToggleState();
+        set(p, "palmOn", 0);
+        check(good, "the gears open and close their cards, and x8 is one click away");
+    }
     set(p, "model", vnd::varshal); set(p, "cabType", 14); panel.turnTo(1); run(1.4); save("7-vcabs"); panel.turnTo(0); run(1.2);
     set(p, "side", 1); run(0.2);
     editor->setSize(panel.widthNow(), MainPanel::designHeight);
@@ -1460,6 +1494,76 @@ static void testVender(VND_AMPSAudioProcessor& p)
 
 }
 
+/** x2 came later than x4 and x8: what is already saved must open with the quality it had. */
+static void testOldQuality()
+{
+    std::cout << "Oversampling of older projects\n";
+    using P = VND_AMPSAudioProcessor;
+    const auto plugin = std::make_unique<P>();
+    auto& p = *plugin;
+    const auto now = [&p] { return (int) p.parameters.getRawParameterValue("quality")->load(); };
+    auto* parameter = p.parameters.getParameter("quality");
+    check(now() == P::qualityX2 && parameter->getCurrentValueAsText() == "x2", "a new plugin starts with x2");
+    check(parameter->getText(0.0f, 10) == "x4" && parameter->getText(1.0f, 10) == "x8", "automation of x4 and x8 still means x4 and x8");
+
+    const auto open = [&](int version, int saved)       // saved < 0: the project says nothing about it
+    {
+        juce::MemoryBlock block; p.getStateInformation(block);
+        auto xml = juce::AudioProcessor::getXmlFromBinary(block.getData(), (int) block.getSize());
+        xml->setAttribute("knobs", version);
+        for (auto* child : xml->getChildWithTagNameIterator("PARAM"))
+            if (child->getStringAttribute("id") == "quality") { if (saved < 0) { xml->removeChildElement(child, true); break; } child->setAttribute("value", saved); }
+        juce::MemoryBlock old; juce::AudioProcessor::copyXmlToBinary(*xml, old);
+        p.setStateInformation(old.getData(), (int) old.getSize());
+        return now();
+    };
+    check(open(5, 1) == P::qualityX8, "a project with x8 opens with x8");
+    check(open(5, 0) == P::qualityX4, "a project with x4 opens with x4");
+    check(open(5, -1) == P::qualityX8, "one that says nothing opens with x8, as before");
+    bool kept = true;
+    for (int q = 0; q < P::numQualities; ++q)
+    {
+        set(p, "quality", (float) q);
+        juce::MemoryBlock block; p.getStateInformation(block);
+        set(p, "quality", (float) ((q + 1) % P::numQualities));
+        p.setStateInformation(block.getData(), (int) block.getSize());
+        kept = kept && now() == q;
+    }
+    check(kept, "new projects keep x2, x4 and x8");
+}
+
+/** What x2 and x4 change against x8, for every amp: tone in bands, and the false notes of a high one. */
+static void compareQualities(int only)
+{
+    using P = VND_AMPSAudioProcessor;
+    auto riff = palmMutes(1.0); const auto end = powerChord(1.0); riff.insert(riff.end(), end.begin(), end.end());
+    std::cout << "        against x8: 100-300, 300-1k, 1-3k, 3-6k, 6-12k Hz (dB) | false notes of a 1175 Hz lead note through the cabinet (dB)\n";
+    for (int side = 0; side < 2; ++side)
+        for (int m = side == 0 ? (int) vnd::firstV : 0; m < (side == 0 ? (int) vnd::numModels : 4); ++m)
+        {
+            if (only >= 0 && only != (side == 0 ? m : 100 + m)) continue;
+            Buffer takes[P::numQualities]; double dirt[P::numQualities] {};
+            for (int q = 0; q < P::numQualities; ++q)
+            {
+                P p; set(p, "side", (float) side); p.applyPreset(0); set(p, side == 0 ? "model" : "b_model", (float) m);
+                if (side == 0) { set(p, "cabType", (float) vnd::matchingCab(m)); set(p, "gain", 7); }
+                set(p, "quality", (float) q);
+                takes[q] = render(p, riff);
+                const double f = 1175;          // does not divide the sample rate, or the false notes would hide under the true ones
+                const auto out = render(p, sine(f, 0.2, 0.7)); const float* x = out.getReadPointer(0, 9600);
+                const double main = tone(x, 19200, f);
+                for (double a = 100; a < 8000; a += 25) if (std::abs(a - std::round(a / f) * f) > 12) dirt[q] = std::max(dirt[q], tone(x, 19200, a) / main);
+            }
+            for (int q : { (int) P::qualityX2, (int) P::qualityX4 })
+            {
+                std::cout << "        " << (side ? "bass " : "amp ") << m << (q == P::qualityX2 ? " x2:" : " x4:");
+                for (auto [lo, hi] : { std::pair { 100., 300. }, { 300., 1000. }, { 1000., 3000. }, { 3000., 6000. }, { 6000., 12000. } })
+                    std::cout << juce::String(db(bandRms(takes[q], lo, hi, 0, 2) / bandRms(takes[P::qualityX8], lo, hi, 0, 2)), 2).paddedLeft(' ', 7);
+                std::cout << "  | " << juce::String(juce::roundToInt(db(dirt[q]))) << " (x8: " << juce::String(juce::roundToInt(db(dirt[P::qualityX8]))) << ")" << std::endl;
+            }
+        }
+}
+
 /** The player's own presets: saved by name, there again after a restart, renamed, deleted. */
 static void testUserPresets()
 {
@@ -1483,11 +1587,11 @@ static void testUserPresets()
     auto& p = *second;       // as after closing and opening the host
     check(VND_AMPSAudioProcessor::getUserPresetNames(false) == juce::StringArray { name }, "it is in the list of a new plugin");
     check(VND_AMPSAudioProcessor::getUserPresetNames(true).isEmpty(), "a guitar preset is not offered to the bass");
-    set(p, "inGain", -3); set(p, "quality", 1); set(p, "b_gain", 8);
+    set(p, "inGain", -3); set(p, "quality", VND_AMPSAudioProcessor::qualityX8); set(p, "b_gain", 8);
     check(p.loadUserPreset(name).isEmpty(), "it loads");
     check(near(value(p, "gain"), 3.3f) && near(value(p, "output"), -4) && near(value(p, "pitch"), -2) && value(p, "delayOn") > 0.5f
               && (int) value(p, "model") == vnd::varshal, "the sound comes back");
-    check(near(value(p, "inGain"), -3) && value(p, "quality") > 0.5f && near(value(p, "b_gain"), 8), "input level, quality and the bass side stay");
+    check(near(value(p, "inGain"), -3) && (int) value(p, "quality") == VND_AMPSAudioProcessor::qualityX8 && near(value(p, "b_gain"), 8), "input level, quality and the bass side stay");
 
     juce::MemoryBlock session; p.getStateInformation(session);
     auto& reopened = *third; reopened.setStateInformation(session.getData(), (int) session.getSize());
@@ -1536,14 +1640,14 @@ int main(int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI gui;
     // Every group starts with a fresh plugin, so none can leave its settings to the next
     std::unique_ptr<VND_AMPSAudioProcessor> plugin(new VND_AMPSAudioProcessor());
-    // One group per process, so they can run side by side: tests 0..21, demos <folder>, gui <folder>
+    // One group per process, so they can run side by side: tests 0..22, demos <folder>, gui <folder>
     const juce::String what = argc > 1 ? argv[1] : "all";
     const std::vector<std::function<void()>> tests
     {
         [] { testToneStack(); }, [&] { testModels(*plugin); }, [&] { testAliasing(*plugin); }, [&] { testGate(*plugin); }, [&] { testPalm(*plugin); },
         [&] { testWidth(*plugin); }, [&] { testStateAndIR(*plugin); }, [&] { testClicksAndSpeed(*plugin); }, [&] { testExtremes(*plugin); },
         [&] { testVoicing(*plugin); }, [&] { testKnobs(*plugin); }, [&] { testPedalsAndRoom(*plugin); }, [&] { testPitchAndTuner(*plugin); }, [&] { testValves(*plugin); }, [&] { testMetal(*plugin); },
-        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); }, [&] { testVender(*plugin); }, [&] { testMics(*plugin); }, [] { testUserPresets(); },
+        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); }, [&] { testVender(*plugin); }, [&] { testMics(*plugin); }, [] { testUserPresets(); }, [] { testOldQuality(); },
     };
     for (size_t i = 0; i < tests.size(); ++i)
         if (what == "all" || what == juce::String((int) i))
@@ -1703,6 +1807,7 @@ int main(int argc, char** argv)
     if (what == "tail" && argc > 2) probeTail(p, juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]));
     if (what == "probe") probeAliasing(p);
     if (what == "load") measureLoad();
+    if (what == "quality") compareQualities(argc > 2 ? juce::String(argv[2]).getIntValue() : -1);
     if (what == "gui" && argc > 2) testWindow(p, juce::File::getCurrentWorkingDirectory().getChildFile(argv[2]));
 
     std::cout << (failures == 0 ? "ALL CHECKS PASSED" : juce::String(failures) + " CHECK(S) FAILED") << std::endl;

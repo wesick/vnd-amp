@@ -4,7 +4,7 @@
 namespace
 {
 constexpr int chunkSize = 32;   // how often knob movements reach the filters
-constexpr int knobVersion = 5;  // 2: GAIN travels as in vnd::gainTravel. 3: the old bass amp is gone. 4: the VND style is gone. 5: three new bass amps
+constexpr int knobVersion = 6;  // 2: GAIN travels as in vnd::gainTravel. 3: the old bass amp is gone. 4: the VND style is gone. 5: three new bass amps. 6: x2
 
 struct Preset
 {
@@ -88,7 +88,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     layout.add(std::make_unique<juce::AudioParameterInt>(juce::ParameterID { "pitch", 1 }, "Pitch", -4, 4, 0,
         juce::AudioParameterIntAttributes().withLabel("st").withStringFromValueFunction(
             [](int v, int) { return (v > 0 ? "+" : "") + juce::String(v) + " st"; })));
-    choice("quality", "Quality", { "x4", "x8" }, 1);
+    // x2 in the middle: x4 and x8 stay at the two ends, where the automation of older projects has them
+    choice("quality", "Quality", { "x4", "x2", "x8" }, qualityX2);
 
     toggle("gateOn", "Gate On", true);
     number("gateThr", "Gate Threshold", -90, -20, -62, "dB");
@@ -243,12 +244,13 @@ void VND_AMPSAudioProcessor::prepareToPlay(double sampleRate, int samplesPerBloc
     currentRate = sampleRate;
     maxBlock = juce::jmax(chunkSize, samplesPerBlock);
 
-    // x4 and x8 at 44.1/48k. Higher session rates need less to reach the same quality
+    // x2, x4 and x8 at 44.1/48k. Higher session rates need less to reach the same quality
     const int less = sampleRate < 60000 ? 0 : sampleRate < 120000 ? 1 : 2;
-    for (int q = 0; q < 2; ++q)
+    for (int q = 0; q < numQualities; ++q)
     {
+        const int doublings = q == qualityX2 ? 1 : q == qualityX4 ? 2 : 3;
         oversampling[q] = std::make_unique<juce::dsp::Oversampling<float>>(
-            (size_t) 2, (size_t) juce::jmax(1, 2 + q - less), juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
+            (size_t) 2, (size_t) juce::jmax(1, doublings - less), juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, true);
         oversampling[q]->initProcessing((size_t) chunkSize);
     }
     qualityNow = (int) value("quality");
@@ -828,6 +830,19 @@ VND_AMPSAudioProcessor::UserIR VND_AMPSAudioProcessor::readState(juce::ValueTree
                 cab.setProperty("value", vnd::matchingCab(now), nullptr);
             currentPreset = -1;
         }
+    }
+    // Before x2 there were only x4 (0) and x8 (1), and x8 was what a new plugin had
+    if ((int) state.getProperty("knobs", 1) < 6)
+    {
+        auto quality = state.getChildWithProperty("id", "quality");
+        if (! quality.isValid())
+        {
+            quality = juce::ValueTree("PARAM");
+            quality.setProperty("id", "quality", nullptr);
+            quality.setProperty("value", 1, nullptr);
+            state.appendChild(quality, nullptr);
+        }
+        quality.setProperty("value", (double) quality["value"] > 0.5 ? (int) qualityX8 : (int) qualityX4, nullptr);
     }
     const auto ir = state.getChildWithName("USER_IR");
     UserIR loaded;

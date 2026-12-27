@@ -80,6 +80,9 @@ public:
     /** Tells the host when quality or pitch changed the delay (timer, or directly in tests). */
     void updateLatency();
 
+    /** The oversampling, in the order of its parameter. */
+    enum Quality { qualityX4, qualityX2, qualityX8, numQualities };
+
     juce::AudioProcessorValueTreeState parameters;
 
     std::atomic<float> inputPeak { 0 }, outputPeak { 0 }, palmReductionDb { 0 };
@@ -123,8 +126,8 @@ private:
     vnd::BassSettings bassNow;
     int sideNow = 0, bassModelNow = 0, bassValveNow = 0;
     double modelFade = 1.0;
-    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling[2];   // x4, x8
-    int qualityNow = 1;
+    std::unique_ptr<juce::dsp::Oversampling<float>> oversampling[numQualities];
+    int qualityNow = qualityX2;
     vnd::PitchShifter pitch;
     double oversampledRate(int quality) const { return currentRate * (double) oversampling[quality]->getOversamplingFactor(); }
 

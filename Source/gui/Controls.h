@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Stage.h"
+#include "Console.h"
 
 using APVTS = juce::AudioProcessorValueTreeState;
 
@@ -22,6 +23,14 @@ inline void drawLamp(juce::Graphics& g, juce::Point<float> c, float r, juce::Col
     g.fillEllipse(juce::Rectangle<float>(6.4f * r, 6.4f * r).withCentre(c));
     g.setGradientFill(juce::ColourGradient(colour.interpolatedWith(juce::Colours::white, 0.75f), c.x, c.y - 0.2f * r, colour, c.x + r, c.y, true));
     g.fillEllipse(juce::Rectangle<float>(2 * r, 2 * r).withCentre(c));
+}
+
+/** The small lamp of a module in the bar. */
+inline void drawBarLamp(juce::Graphics& g, juce::Point<float> c, bool on, bool over)
+{
+    if (over) { g.setColour(juce::Colours::white.withAlpha(0.16f)); g.fillEllipse(juce::Rectangle<float>(24, 24).withCentre(c)); }
+    if (on) { drawLamp(g, c, 5.0f, juce::Colour(0xffffae3a)); return; }
+    g.setColour(juce::Colours::white.withAlpha(0.20f)); g.fillEllipse(juce::Rectangle<float>(10, 10).withCentre(c));
 }
 
 /** A photographed knob; only the white mark is drawn, so it can turn. */
@@ -55,6 +64,22 @@ public:
         setBounds(bounds);
     }
 
+    /** A knob of the bar or of one of its drawers. */
+    void useOnConsole(juce::Point<int> middle, int radius)
+    {
+        consoleRadius = radius;
+        setBounds(juce::Rectangle<int>(2 * radius + 12, 2 * radius + 12).withCentre(middle));
+    }
+
+    /** The long fader of the console. */
+    void useAsFader(juce::Rectangle<int> bounds)
+    {
+        isFader = true;
+        setSliderStyle(juce::Slider::LinearHorizontal);
+        setSliderSnapsToMousePosition(false);
+        setBounds(bounds);
+    }
+
     juce::Rectangle<float> photoArea() const { return area; }
 
     /** Puts the knob on a photograph instead of the rendered scene: middle and radius of its black face on the stage.
@@ -77,11 +102,24 @@ public:
 
     bool hitTest(int px, int py) override
     {
+        if (isFader) return true;
         return juce::Point<int>(px, py).toFloat().getDistanceFrom(getLocalBounds().toFloat().getCentre()) < 0.46f * (float) getWidth();
     }
 
     void paint(juce::Graphics& g) override
     {
+        const float set = (float) valueToProportionOfLength(getValue());
+        if (isFader)
+        {
+            const auto r = getLocalBounds().toFloat();
+            console::drawFader(g, { r.getX() + console::faderEnds + set * (r.getWidth() - 2 * console::faderEnds), r.getCentreY() }, isMouseOverOrDragging());
+            return;
+        }
+        if (consoleRadius > 0)
+        {
+            console::drawKnob(g, getLocalBounds().toFloat().getCentre(), (float) consoleRadius, juce::MathConstants<float>::pi * (1.25f + 1.5f * set), isMouseOverOrDragging(), isEnabled());
+            return;
+        }
         if (dial != nullptr)
         {
             const auto m = getLocalBounds().toFloat().getCentre();
@@ -165,6 +203,8 @@ private:
     juce::AffineTransform toLocal;
     juce::Image face;
     const juce::Colour* dial = nullptr;
+    int consoleRadius = 0;
+    bool isFader = false;
     juce::Colour arc { juce::Colours::transparentBlack };
     stage::Turning turning { false, 0, 225.0, -45.0 };
     APVTS::SliderAttachment attachment;
@@ -258,8 +298,20 @@ public:
     juce::Font getComboBoxFont(juce::ComboBox& b) override { return uiFont(b.getHeight() > 24 ? 14.0f : 12.0f); }
     juce::Font getPopupMenuFont() override { return uiFont(15.0f, false); }
 
-    void drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, bool over, bool) override
+    void drawToggleButton(juce::Graphics& g, juce::ToggleButton& b, bool over, bool down) override
     {
+        if (b.getProperties().contains("lamp"))
+        {
+            drawBarLamp(g, b.getLocalBounds().toFloat().getCentre(), b.getToggleState(), over);
+            return;
+        }
+        if (b.getProperties().contains("console"))
+        {
+            console::drawKey(g, b.getLocalBounds().toFloat(), b.getToggleState(), over, down, b.isEnabled());
+            g.setColour(console::keyText(b.getToggleState(), b.isEnabled())); g.setFont(uiFont(12));
+            g.drawText(b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
+            return;
+        }
         const float cy = (float) b.getHeight() * 0.5f;
         if (b.getToggleState()) drawLamp(g, { 12, cy }, 3.6f, accent);
         else { g.setColour(juce::Colour(0xff3b3a39)); g.fillEllipse(8.4f, cy - 3.6f, 7.2f, 7.2f); }
@@ -273,6 +325,11 @@ public:
     {
         auto r = b.getLocalBounds().toFloat();
         const bool on = b.getToggleState();
+        if (b.getProperties().contains("console"))
+        {
+            console::drawKey(g, r, on, over, down, b.isEnabled());
+            return;
+        }
         if (b.getProperties().contains("tab"))
         {
             const float round = r.getHeight() * 0.5f;
@@ -286,9 +343,22 @@ public:
         if (on) { g.setColour(accent.withAlpha(0.85f)); g.drawRoundedRectangle(r, round, 1.2f); }
     }
 
+    /** The keys of the bar are amber while they are on: their text turns dark. */
+    void drawButtonText(juce::Graphics& g, juce::TextButton& b, bool over, bool down) override
+    {
+        if (! b.getProperties().contains("console")) { LookAndFeel_V4::drawButtonText(g, b, over, down); return; }
+        g.setColour(console::keyText(b.getToggleState(), b.isEnabled())); g.setFont(uiFont(12));
+        g.drawText(b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
+    }
+
     void drawComboBox(juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& b) override
     {
-        if (! b.getProperties().contains("display"))       // the pedals already have a photographed display
+        if (b.getProperties().contains("console"))
+        {
+            const auto r = juce::Rectangle<int>(w, h).toFloat().reduced(0.5f);
+            g.setColour(juce::Colours::white.withAlpha(b.isMouseOver(true) ? 0.15f : 0.08f)); g.fillRoundedRectangle(r, 0.5f * r.getHeight());
+        }
+        else if (! b.getProperties().contains("display"))       // the pedals already have a photographed display
         {
             const auto r = juce::Rectangle<int>(w, h).toFloat().reduced(0.5f);
             g.setColour(juce::Colours::white.withAlpha(0.07f)); g.fillRoundedRectangle(r, juce::jmin(12.0f, r.getHeight() * 0.5f));
@@ -305,6 +375,61 @@ public:
         label.setBounds(4, 0, b.getWidth() - 24, b.getHeight());
         label.setFont(getComboBoxFont(b));
     }
+};
+
+/** A gear: opens a small card with the settings that are not needed all the time. */
+class GearButton : public juce::Button
+{
+public:
+    explicit GearButton(const juce::String& name) : juce::Button(name) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+
+    void paintButton(juce::Graphics& g, bool over, bool) override
+    {
+        console::drawGear(g, getLocalBounds().toFloat().getCentre(), 8.5f,
+                          getToggleState() ? console::lamp : juce::Colours::white.withAlpha(over ? 1.0f : 0.62f));
+    }
+};
+
+/** One part of the bar: lamp, value and name. A click opens its drawer; the lamp itself may be a button on top of it. */
+class BarModule : public juce::Button
+{
+public:
+    BarModule(const juce::String& buttonName, const juce::String& nameBelow, bool ownLamp, bool hasDrawer)
+        : juce::Button(buttonName), below(nameBelow), drawsLamp(ownLamp), arrow(hasDrawer) { setMouseCursor(juce::MouseCursor::PointingHandCursor); }
+
+    static constexpr int lampLeft = 54;            // of the middle
+
+    void show(const juce::String& newValue, bool newLit, bool newGreen = false)
+    {
+        if (newValue == value && newLit == lit && newGreen == green) return;
+        value = newValue; lit = newLit; green = newGreen;
+        repaint();
+    }
+
+    void paintButton(juce::Graphics& g, bool over, bool down) override
+    {
+        const float x = 0.5f * (float) getWidth(), y = (float) (console::middle - getY());
+        const bool open = getToggleState();
+        if (open || over) { g.setColour(juce::Colours::white.withAlpha(open ? 0.13f : down ? 0.10f : 0.06f)); g.fillRect(getLocalBounds().withTrimmedLeft(1).reduced(0, 1)); }
+        if (drawsLamp) drawBarLamp(g, { x - lampLeft, y }, lit, false);
+        g.setColour(juce::Colours::white.withAlpha(lit || open ? 1.0f : 0.72f)); g.setFont(uiFont(14));
+        g.drawText(value, juce::Rectangle<float>(88, 20).withCentre({ x, y }), juce::Justification::centred);
+        if (green) { g.setColour(colours::green); g.fillEllipse(juce::Rectangle<float>(4, 4).withCentre({ x - lampLeft, y - 14 })); }
+        if (arrow)
+        {
+            const float s = open ? 1.0f : -1.0f, ax = x + 54;
+            juce::Path p; p.startNewSubPath(ax - 5, y - 2.5f * s); p.lineTo(ax, y + 2.5f * s); p.lineTo(ax + 5, y - 2.5f * s);
+            g.setColour(open ? console::lamp : juce::Colours::white.withAlpha(over ? 0.9f : 0.5f));
+            g.strokePath(p, juce::PathStrokeType(1.8f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        console::label(g, below, x, (float) (console::labels - getY()));
+    }
+
+private:
+    const juce::String below;
+    const bool drawsLamp, arrow;
+    juce::String value;
+    bool lit = false, green = false;
 };
 
 /** Round arrow at the edge of the stage: shows the other side of the amp. */

@@ -44,7 +44,7 @@ public:
         load.onClick = [this] { chooseFile(); };
         previous.onClick = [this] { processor.stepUserIR(-1); };
         next.onClick = [this] { processor.stepUserIR(1); };
-        builtIn.setBounds(50, barTop + 40, 104, 30); myIR.setBounds(158, barTop + 40, 104, 30);
+        builtIn.setBounds(36, keyTop, 104, 40); myIR.setBounds(136, keyTop, 98, 40);
         previous.setBounds(590, 520, 40, 32); load.setBounds(636, 520, 140, 32); next.setBounds(782, 520, 40, 32);
 
         const auto all = processor.parameters.getParameter("cabType")->getAllValueStrings();
@@ -60,23 +60,27 @@ public:
             if (chosen >= 100) set("cabType", vnd::numStyleCabs + 2 * (chosen - 100) + size);
             else if (chosen > 0) set("cabType", chosen - 1);
         };
-        cabinet.setBounds(300, barTop + 40, 200, 30);
+        cabinet.setBounds(258, console::middle - 14, 176, 28);
         addAndMakeVisible(cabinet);
         size212.onClick = [this] { chooseSize(0); };
         size412.onClick = [this] { chooseSize(1); };
-        size212.setBounds(522, barTop + 40, 58, 30); size412.setBounds(584, barTop + 40, 58, 30);
+        size212.setBounds(460, keyTop, 64, 40); size412.setBounds(520, keyTop, 64, 40);
 
-        dial(lowCut, "loCut", { 680, barTop + 26, 46, 46 }, amber);
-        dial(highCut, "hiCut", { 752, barTop + 26, 46, 46 }, amber);
-        dial(spread, "width", { 824, barTop + 26, 46, 46 }, amber);
+        const auto small = [this](PhotoKnob*& knob, const char* id, int x) { dial(knob, id, {}, amber); knob->useOnConsole({ x, console::middle }, 15); };
+        small(lowCut, "loCut", 640);
+        small(highCut, "hiCut", 716);
+        small(spread, "width", 792);
         fill(roomType, "micRoomType");
-        roomType.setBounds(910, barTop + 40, 160, 30);
-        toggle(cabOn, "cabOn", "CAB ON", { 1112, barTop + 36, 110, 38 });
-        dial(output, "output", { 1300, barTop + 20, 54, 54 }, amber);
+        roomType.setBounds(846, console::middle - 14, 140, 28);
+        toggle(cabOn, "cabOn", "ON", { 1008, keyTop, 56, 40 });
+        dial(output, "output", {}, amber);
+        output->useAsFader(console::fader);
+        for (auto* c : std::initializer_list<juce::Component*> { &builtIn, &myIR, &size212, &size412, &cabOn, &cabinet, &roomType }) c->getProperties().set("console", true);
         refresh();
     }
 
     std::function<void(PhotoKnob&)> onAttention;
+    const float* level = nullptr;          // of the output, for the lights over the fader
 
     /** Called for every frame: follows the host, the presets and the knobs. */
     void refresh()
@@ -141,14 +145,11 @@ public:
 
         for (int m = 0; m < 2; ++m) drawStrip(g, m);
 
-        const auto plate = juce::Rectangle<float>(20, (float) barTop, 1370, 94);
-        g.setColour(juce::Colour(0xe0121214)); g.fillRoundedRectangle(plate, 26);
-        g.setColour(juce::Colours::white.withAlpha(0.10f)); g.drawRoundedRectangle(plate.reduced(0.5f), 26, 1);
-        for (int x : { 280, 510, 662, 890, 1092, 1250 }) g.fillRect(x, barTop + 18, 1, 58);
-        g.setColour(colours::dim); g.setFont(uiFont(10.5f, true, 0.1f));
-        const auto label = [&g](const char* text, int x, int y, int w) { g.drawText(text, x, y, w, 16, juce::Justification::centred); };
-        label("SOURCE", 50, barTop + 14, 212); label("CABINET", 300, barTop + 14, 200); label("SIZE", 522, barTop + 14, 120); label("ROOM", 910, barTop + 14, 160);
-        label("LOW CUT", 668, barTop + 76, 70); label("HIGH CUT", 740, barTop + 76, 70); label("WIDTH", 812, barTop + 76, 70); label("OUTPUT", 1292, barTop + 76, 70);
+        console::drawBar(g, { 242, 448, 596, 834, 1000, console::outputSeam });
+        for (const auto& [text, x] : { std::pair { "source", 136 }, { "cabinet", 346 }, { "size", 522 }, { "low cut", 640 }, { "high cut", 716 }, { "width", 792 },
+                                       { "room", 916 }, { "cab", 1036 }, { "output", console::fader.getCentreX() } })
+            console::label(g, text, (float) x);
+        console::drawLights(g, console::ladder, level != nullptr ? *level : 0.0f, 28);
     }
 
     void mouseMove(const juce::MouseEvent& e) override
@@ -187,7 +188,7 @@ public:
     juce::Point<float> head(int m) const { return speaker(m) + direction[m] * (reach * get(m == 0 ? "micPos" : "mic2Pos") / 100.0f); }
 
 private:
-    static constexpr int barTop = 678;
+    static constexpr int keyTop = console::middle - 20;
     static constexpr float reach = 150.0f;        // from the middle of the speaker to its edge
 
     struct Strip

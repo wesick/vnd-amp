@@ -40,7 +40,17 @@ private:
     PhotoKnob& addKnob(juce::Component& parent, const char* id, double x, double y, double z, double r);
     void addPedalKnob(juce::Component& board, const char* id, float x, float y, float radius);
     void addFootswitch(juce::Component& board, const char* id, float x, float y);
-    PhotoKnob& addToolKnob(const char* id, const juce::String& name, int x);
+    PhotoKnob& addToolKnob(juce::Component& parent, const char* id, juce::Point<int> middle, int radius);
+    void makeCards();
+    /** A drawer over the bar: its module opens it, and only one is open at a time. */
+    void makeDrawer(BarModule&, console::Card&, int width);
+    void closeDrawers();
+    /** The on/off key inside a drawer, the same switch as the lamp in the bar. */
+    juce::ToggleButton& addDrawerKey(console::Card&, const char* id);
+    void showBar();
+    juce::String stockTube() const;
+    /** Puts the modules of the bar side by side; the bass has no palm mute. */
+    void layOutConsole();
     juce::ComboBox& addCombo(juce::Component& parent, const char* id, juce::Rectangle<int> bounds, bool onPicture);
     void choose(const char* id, float plainValue);
     void updateMeters();
@@ -84,7 +94,7 @@ private:
     CabColumn cabColumn;
     StartScreen startScreen;
     juce::TextButton guitarKey { "GUITAR" }, bassKey { "BASS" };
-    juce::ToggleButton bassValveOn { "VALVE POWER" };
+    juce::ToggleButton bassValveOn { "ON" };
     APVTS::ButtonAttachment bassValveLink;
     juce::OwnedArray<juce::TextButton> bassValveKeys;
     PhotoKnob* bassKnobs[stage::numBassKnobs] {};
@@ -97,7 +107,7 @@ private:
     juce::OwnedArray<PhotoSwitch> switches;
     juce::OwnedArray<juce::ComboBox> combos;
     juce::OwnedArray<APVTS::ComboBoxAttachment> comboLinks;
-    juce::OwnedArray<juce::TextButton> viewTabs, qualityKeys, valveKeys;
+    juce::OwnedArray<juce::TextButton> viewTabs, qualityKeys, inputKeys, valveKeys;
     PhotoKnob *micPos[2] {}, *micDist[2] {}, *frontKnobs[stage::numFront] {};
     ChannelKey rhythmKey { "Rhythm" }, leadKey { "Lead" }, brightKey { "Bright" };
 
@@ -112,14 +122,25 @@ private:
     PresetDialog presetDialog;
     TurnButton turnLeft { false }, turnRight { true };
     juce::TextButton pedalsKey { "Pedals" };
-    juce::ToggleButton gateOn { "NOISE GATE" }, palmOn { "PALM MUTE" }, valveOn { "VALVE POWER" };
+    juce::ToggleButton gateOn { "ON" }, palmOn { "ON" }, valveOn { "ON" };
     APVTS::ButtonAttachment gateLink, palmLink, valveLink;
-    juce::TextButton pitchDown { "-" }, pitchUp { "+" }, tunerKey { "TUNE" };
-    struct ToolLabel { juce::String text; juce::Rectangle<int> area; int side = -1; };     // -1: both
-    std::vector<ToolLabel> toolLabels, toolTitles;
-    std::vector<int> dividers;
 
-    int model = -1, pitchShown = 99, presetShown = -2, frameCount = 0;
+    // The bar under the picture
+    BarModule gateModule { "Gate settings", "gate", false, true }, palmModule { "Palm mute settings", "palm mute", false, true },
+              tubesModule { "Power tube settings", "tubes", false, true }, pitchModule { "Pitch settings", "pitch", true, true },
+              tunerModule { "Tuner", "tuner", true, false };
+    GearButton settingsGear { "Settings" };
+    console::Card gateCard, palmCard, tubesCard, pitchCard, settingsCard;
+    struct Drawer { BarModule* module; console::Card* card; };
+    std::vector<Drawer> drawers;
+    juce::OwnedArray<juce::ToggleButton> drawerKeys;
+    juce::OwnedArray<APVTS::ButtonAttachment> drawerLinks;
+    juce::TextButton pitchDown { "-1" }, pitchUp { "+1" };
+    PhotoKnob* inputKnob = nullptr;
+    std::vector<int> seams;
+    juce::Rectangle<int> inMeter, palmMeter;
+
+    int model = -1, presetShown = -2, frameCount = 0;
     int view = stage::front;
     double lastTime = -1;
     float inLevel = 0, outLevel = 0, reduction = 0, glow = 0;
