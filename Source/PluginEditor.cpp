@@ -224,7 +224,7 @@ juce::ToggleButton& MainPanel::addDrawerKey(console::Card& card, const char* id)
 /** What is not needed all the time opens over the picture. */
 void MainPanel::makeCards()
 {
-    constexpr int row = 52, names = 98;
+    static constexpr int row = 52, names = 98;
     makeDrawer(gateModule, gateCard, 312);
     addDrawerKey(gateCard, "gateOn");
     addToolKnob(gateCard, "gateThr", { 138, row }, 23); addToolKnob(gateCard, "gateRel", { 226, row }, 23);
