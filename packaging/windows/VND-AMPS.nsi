@@ -57,13 +57,24 @@ Function un.onInit
   SetRegView 64
 FunctionEnd
 
-; Windows lets the folder of a loaded plugin be renamed, so ask the file itself: it cannot be opened for writing then
-!macro FailIfInUse DIR
+; Sets the folder ${DIR} aside as .old; $R2 is "" if that worked. Windows lets the folder of a loaded plugin be renamed,
+; so its file is asked first: it cannot be opened for writing while a DAW has it. (Reading the error flag clears it.)
+!macro SetAside DIR
+  StrCpy $R2 ""
   ClearErrors
   ${If} ${FileExists} "${DIR}\${PLUGIN}\${MODULE}"
     FileOpen $R1 "${DIR}\${PLUGIN}\${MODULE}" a
-    ${IfNot} ${Errors}
+    ${If} ${Errors}
+      StrCpy $R2 "in use"
+    ${Else}
       FileClose $R1
+    ${EndIf}
+  ${EndIf}
+  ${If} $R2 == ""
+    ClearErrors
+    Rename "${DIR}\${PLUGIN}" "${DIR}\${PLUGIN}.old"
+    ${If} ${Errors}
+      StrCpy $R2 "in use"
     ${EndIf}
   ${EndIf}
 !macroend
@@ -73,11 +84,8 @@ Function PutPlugin
   RMDir /r "$R0\${PLUGIN}.old"
   retry:
   ${If} ${FileExists} "$R0\${PLUGIN}\*.*"
-    !insertmacro FailIfInUse "$R0"
-    ${IfNot} ${Errors}
-      Rename "$R0\${PLUGIN}" "$R0\${PLUGIN}.old"
-    ${EndIf}
-    ${If} ${Errors}
+    !insertmacro SetAside "$R0"
+    ${If} $R2 != ""
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(INUSE)" /SD IDCANCEL IDRETRY retry
       SetErrorLevel 2
       Abort
@@ -123,11 +131,8 @@ SectionEnd
 Section "Uninstall"
   retry:
   ${If} ${FileExists} "$COMMONFILES64\VST3\${PLUGIN}\*.*"
-    !insertmacro FailIfInUse "$COMMONFILES64\VST3"
-    ${IfNot} ${Errors}
-      Rename "$COMMONFILES64\VST3\${PLUGIN}" "$COMMONFILES64\VST3\${PLUGIN}.old"
-    ${EndIf}
-    ${If} ${Errors}
+    !insertmacro SetAside "$COMMONFILES64\VST3"
+    ${If} $R2 != ""
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(INUSE)" /SD IDCANCEL IDRETRY retry
       SetErrorLevel 2
       Abort
