@@ -10,9 +10,9 @@ inline const std::vector<AmpEntry>& ampEntries()
 {
     static const std::vector<AmpEntry> all
     {
-        { vnd::vender,    "CLEAN\nVENDER",    "Blues and jazz",   0xff5aa9e6 },
+        { vnd::vender,    "CLEAN",            "Blues and jazz",   0xff5aa9e6 },
         { vnd::noSmoking, "NO\nSMOKING",       "Desert orange",    0xffff8a1f },
-        { vnd::varshal,   "VARSHAL",    "British rock",     0xffe3b552 },
+        { vnd::varshal,   "POOR\nKID",         "British rock",     0xffe3b552 },
         { vnd::magma,     "DARK\nMAGMA",      "Modern wall",      0xfff08a2c },
         { vnd::v65,       "V65",        "Stage metal",      0xffe0513f },
         { vnd::voldano,   "",             "Black Waters",       0xffe0a81c },

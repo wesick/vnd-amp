@@ -41,8 +41,8 @@ namespace speakers
     /** Same order as the names in PluginProcessor.cpp */
     constexpr Brand brands[]
     {
-        { T75,        T75,        76, 1.05, 0.30, false,  0.0,  0.0,  0.0 },   // Varshal 1960
-        { green25,    green25,    82, 0.95, 0.28, false,  0.5,  0.5,  0.0 },   // Varshal Vintage
+        { T75,        T75,        76, 1.05, 0.30, false,  0.0,  0.0,  0.0 },   // Poor Kid
+        { green25,    green25,    82, 0.95, 0.28, false,  0.5,  0.5,  0.0 },   // Poor Kid Vintage
         { vintage30,  vintage30,  64, 1.20, 0.37, false,  2.0, -1.5, -1.0 },   // Dark Magma
         { vintage30,  vintage30,  70, 1.10, 0.34, false,  1.0, -2.0,  0.5 },   // Vnlg
         { vintage30,  vintage30,  78, 1.15, 0.33, false,  0.5,  1.0, -0.5 },   // Vrange
@@ -50,7 +50,7 @@ namespace speakers
         { sheffield,  sheffield,  72, 1.10, 0.33, false,  1.0,  0.0,  0.0 },   // V65
         { vintage30,  green25,    68, 1.15, 0.36, false,  1.5,  0.0, -0.5 },   // Vogner
         { K100,       vintage30,  66, 1.10, 0.36, false,  1.5, -1.5,  0.5 },   // Viezel
-        { jensen,     jensen,     84, 0.75, 0.24, true,   0.0,  0.0,  0.5 },   // Vender
+        { jensen,     jensen,     84, 0.75, 0.24, true,   0.0,  0.0,  0.5 },   // Clean
         { blueAlnico, blueAlnico, 86, 0.80, 0.24, true,   0.0,  0.5,  0.5 },   // Valnico
         { green25,    vintage30,  74, 1.05, 0.33, false,  1.0,  0.5,  0.0 },   // Vriedman
     };

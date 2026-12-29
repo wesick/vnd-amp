@@ -237,7 +237,7 @@ inline const Circuit& getCircuit(int index)
     constexpr double k = Circuit::k, M = Circuit::M, u = Circuit::u, n = Circuit::n, p = Circuit::p;
     static const Circuit circuits[numCircuits]
     {
-        // VARSHAL: British 800, cold clipper of 10k, EL34, light feedback
+        // POOR KID: British 800, cold clipper of 10k, EL34, light feedback
         { 3, { { 300, 100*k, 2.7*k, 0.68*u, 0 }, { 300, 100*k, 10*k, 0, 0 }, { 300, 100*k, 820, 0, 0 } },
           { { 22*n, 470*k, 470*p, 1*M }, { 22*n, 470*k, 470*p, 470*k } }, 1*n, false, true,
           { 220*k, 1*M, 22*k, 33*k, 470*p, 22*n, 22*n }, 0,
