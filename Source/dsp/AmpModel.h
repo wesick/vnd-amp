@@ -75,7 +75,7 @@ inline const Firmness& getFirmness(int model)
         none, none,
         none,                                   // Poor Kid, a rock amp: meant to be round
         none, none,                             // Dark Magma and V65, all in their circuits
-        { 180, -2.0, 230, -1.0, 90, 0.5, 1.0 },      // Voldano
+        { 180, -2.0, 230, -1.0, 90, 0.5, 1.0 },      // Black Waters
     };
     return all[std::clamp(model, 0, (int) numModels - 1)];
 }

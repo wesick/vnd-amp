@@ -243,7 +243,7 @@ inline const Circuit& getCircuit(int index)
           { 220*k, 1*M, 22*k, 33*k, 470*p, 22*n, 22*n }, 0,
           { EL34, 7, 0.12, 104, 6, 5 }, -36, -14.3, 100, -5, 3 },
 
-        // VOLDANO: the super lead overdrive, 39k cold clipper with 1 nF on its plate, strong feedback
+        // BLACK WATERS: the super lead overdrive, 39k cold clipper with 1 nF on its plate, strong feedback
         { 4, { { 360, 220*k, 1.8*k, 1*u, 0 }, { 350, 100*k, 1.8*k, 1*u, 0 }, { 350, 100*k, 39*k, 0, 1*n }, { 350, 220*k, 1.8*k, 1*u, 0 } },
           { { 22*n, 470*k, 2*n, 500*k }, { 22*n, 470*k, 0, 1*M }, { 22*n, 220*k, 0, 330*k } }, 1*n, false, true,
           { 250*k, 1*M, 25*k, 47*k, 470*p, 22*n, 22*n }, 0,

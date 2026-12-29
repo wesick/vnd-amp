@@ -136,15 +136,15 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
                                    "2x12 Poor Kid", "4x12 Poor Kid",
                                    "2x12 Poor Kid Vintage", "4x12 Poor Kid Vintage",
                                    "2x12 Dark Magma", "4x12 Dark Magma",
-                                   "2x12 Vnlg Pro", "4x12 Vnlg Pro",
-                                   "2x12 Vrange", "4x12 Vrange",
-                                   "2x12 Voldano", "4x12 Voldano",
+                                   "2x12 Cold Steel", "4x12 Cold Steel",
+                                   "2x12 No Smoking", "4x12 No Smoking",
+                                   "2x12 Black Waters", "4x12 Black Waters",
                                    "2x12 V65", "4x12 V65",
-                                   "2x12 Vogner", "4x12 Vogner",
-                                   "2x12 Viezel", "4x12 Viezel",
+                                   "2x12 Night Shift", "4x12 Night Shift",
+                                   "2x12 Iron Lung", "4x12 Iron Lung",
                                    "2x12 Clean", "4x12 Clean",
                                    "2x12 Valnico Blue", "4x12 Valnico Blue",
-                                   "2x12 Vriedman", "4x12 Vriedman" }, 7 + 1);
+                                   "2x12 Loud Neighbor", "4x12 Loud Neighbor" }, 7 + 1);
     choice("micType", "Microphone", { "Dynamic 57", "Dynamic 421", "Ribbon 121", "Condenser 87", "57 + 421", "57 + 121" }, 4);
     number("micPos", "Mic Position", 0, 100, 30, "%", 0);
     number("micDist", "Mic Distance", 0, 100, 10, "%", 0);
