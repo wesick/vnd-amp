@@ -1782,7 +1782,7 @@ static void testCabInPresets()
         w.choose("Old one");
         check(differences(saved, all(p)).isEmpty() && usual(0, "micPos") && usual(1, "mic2Pos"), "an older preset opens as before, the microphones on their usual side");
         w.choose(name);
-        w.choose("Varshal - Hot Lead");
+        w.choose("Poor Kid - Hot Lead");
         check(usual(0, "micPos") && usual(1, "mic2Pos"), "a factory preset puts the microphones back on their usual side");
     }
     {
@@ -1790,7 +1790,7 @@ static void testCabInPresets()
         const auto fifth = std::make_unique<VND_AMPSAudioProcessor>();
         auto& p = *fifth;
         set(p, "micType", 1);                                      // the bass side's microphone
-        p.applyPreset(presetNamed("Varshal - Rock Rhythm"));
+        p.applyPreset(presetNamed("Poor Kid - Rock Rhythm"));
         check((int) value(p, "micType") == 1, "a guitar factory preset leaves the bass microphone alone");
         set(p, "side", 1); set(p, "mic1Type", 5); set(p, "mic1Pan", -40); set(p, "cabOn", 0);
         p.applyPreset(presetNamed("Bass - HEY!! Clean"));
