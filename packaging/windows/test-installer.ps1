@@ -13,7 +13,7 @@ foreach ($d in $all, $own) {
     Check (!(Test-Path "$d\stale.txt") -and !(Test-Path "$d.old")) 'nothing of the older copy is left'
 }
 $app = Get-ItemProperty $key
-Check ($app.DisplayName -eq 'VND AMPS' -and $app.Publisher -eq 'Vandal') "Windows lists: $($app.DisplayName) $($app.DisplayVersion), $($app.Publisher)"
+Check ($app.DisplayName -eq 'VND AMPS' -and $app.Publisher -eq 'Phase3 Audio') "Windows lists: $($app.DisplayName) $($app.DisplayVersion), $($app.Publisher)"
 Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)] public static extern IntPtr LoadLibrary(string f); [DllImport("kernel32",CharSet=CharSet.Ansi)] public static extern IntPtr GetProcAddress(IntPtr m,string n); [DllImport("kernel32")] public static extern bool FreeLibrary(IntPtr m);'
 $m = [W.K]::LoadLibrary("$all\$dll")
 Check ($m -ne [IntPtr]::Zero -and [W.K]::GetProcAddress($m, 'GetPluginFactory') -ne [IntPtr]::Zero) 'the plugin loads'

@@ -5,14 +5,14 @@ Unicode true
 !include "x64.nsh"
 !include "LogicLib.nsh"
 Name "VND AMPS"
-BrandingText "VND AMPS ${VERSION} by Vandal"
+BrandingText "VND AMPS ${VERSION} by Phase3 Audio"
 VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "VND AMPS"
 VIAddVersionKey "FileDescription" "VND AMPS Setup"
-VIAddVersionKey "CompanyName" "Vandal"
+VIAddVersionKey "CompanyName" "Phase3 Audio"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "Vandal"
+VIAddVersionKey "LegalCopyright" "Phase3 Audio"
 ManifestDPIAware true
 OutFile "${OUTPUT}"
 InstallDir "$PROGRAMFILES64\VND AMPS"
@@ -36,8 +36,8 @@ SetCompressor /SOLID lzma
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "Greek"
-LangString WELCOME ${LANG_ENGLISH} "This installs VND AMPS, a free VST3 plugin with guitar and bass amps by Vandal.$\r$\n$\r$\nClose your DAW first. Your presets and projects are kept."
-LangString WELCOME ${LANG_GREEK} "Εγκατάσταση του VND AMPS, ενός δωρεάν VST3 plugin με ενισχυτές για κιθάρα και μπάσο από τους Vandal.$\r$\n$\r$\nΚλείσε πρώτα το DAW σου. Τα presets και τα projects σου μένουν όπως είναι."
+LangString WELCOME ${LANG_ENGLISH} "This installs VND AMPS, a free VST3 plugin with guitar and bass amps by Phase3 Audio.$\r$\n$\r$\nClose your DAW first. Your presets and projects are kept."
+LangString WELCOME ${LANG_GREEK} "Εγκατάσταση του VND AMPS, ενός δωρεάν VST3 plugin με ενισχυτές για κιθάρα και μπάσο από το Phase3 Audio.$\r$\n$\r$\nΚλείσε πρώτα το DAW σου. Τα presets και τα projects σου μένουν όπως είναι."
 LangString FINISH ${LANG_ENGLISH} "Open your DAW, scan for new plugins if it does not do it by itself, and look for VND AMPS."
 LangString FINISH ${LANG_GREEK} "Άνοιξε το DAW σου, κάνε σάρωση για νέα plugins αν δεν την κάνει μόνο του, και ψάξε το VND AMPS."
 LangString INUSE ${LANG_ENGLISH} "VND AMPS is in use. Close your DAW and press Retry."
@@ -98,7 +98,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKLM "${REGKEY}" "DisplayName" "VND AMPS"
   WriteRegStr HKLM "${REGKEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKLM "${REGKEY}" "Publisher" "Vandal"
+  WriteRegStr HKLM "${REGKEY}" "Publisher" "Phase3 Audio"
   WriteRegStr HKLM "${REGKEY}" "DisplayIcon" "$INSTDIR\vnd-amps.ico"
   WriteRegStr HKLM "${REGKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKLM "${REGKEY}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
