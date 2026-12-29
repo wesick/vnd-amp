@@ -1,0 +1,17 @@
+name: Installer check
+on: { push: { branches: [claude/installer-check] } }
+permissions: { contents: read, actions: read }
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: VND-AMPS-Windows, path: plugin, run-id: 52523678384, github-token: '${{ github.token }}' }
+      - shell: pwsh
+        run: |
+          choco install nsis --no-progress --yes | Out-Null
+          $payload = "$PWD\plugin\VST3"; New-Item -ItemType Directory -Force dist | Out-Null
+          & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" /WX "/DVERSION=0.14.0" "/DPAYLOAD=$payload" "/DOUTPUT=$PWD\dist\VND-AMPS-0.14.0-Windows-Setup.exe" packaging\windows\VND-AMPS.nsi
+          if ($LASTEXITCODE) { throw 'The installer was not created' }
+          ./packaging/windows/test-installer.ps1 -Installer "$PWD\dist\VND-AMPS-0.14.0-Windows-Setup.exe" -Payload $payload
