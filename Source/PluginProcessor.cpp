@@ -658,6 +658,23 @@ static std::array<int, 2> micsOfSwitch(int old)
     return { juce::jlimit(0, 3, old), 0 };
 }
 
+/** Whether a parameter belongs to a preset of the guitar side or of the bass side. The gate, the position of the first
+    microphone and the cabinet's switch and source serve both. */
+static bool partOfSide(const juce::String& id, bool bass)
+{
+    if (id.startsWith("gate") || id == "micPos" || id == "micDist" || id == "cabOn" || id == "cabSrc") return true;
+    if (id == "micType") return bass;                    // the guitar has mic1Type and mic2Type
+    if (id.startsWith("mic")) return ! bass;
+    return id.startsWith("b_") == bass;
+}
+
+void VND_AMPSAudioProcessor::readMicAngles(const juce::ValueTree& state)
+{
+    // Older projects and presets have none: the microphones stand where they always did
+    micAngle[0] = (float) state.getProperty("mic1Angle", usualMicAngle[0]);
+    micAngle[1] = (float) state.getProperty("mic2Angle", usualMicAngle[1]);
+}
+
 void VND_AMPSAudioProcessor::applyPreset(int index)
 {
     if (! juce::isPositiveAndBelow(index, (int) getPresets().size())) return;
@@ -669,6 +686,7 @@ void VND_AMPSAudioProcessor::applyPreset(int index)
     for (const auto& [name, plain] : preset.values) { juce::ignoreUnused(plain); bassPreset = bassPreset || juce::String(name).startsWith("b_"); }
     if (index > 0 && bassPreset != isBass()) return;
     bassPreset = bassPreset || isBass();
+    if (! bassPreset) readMicAngles({});
 
     for (auto* p : getParameters())
     {
@@ -677,8 +695,7 @@ void VND_AMPSAudioProcessor::applyPreset(int index)
         const auto id = ranged->getParameterID();
         // Level matching belongs to the player's guitar and interface, not to the preset
         if (id == "inGain" || id == "inMode" || id == "output" || id == "pitch" || id == "quality" || id == "side") continue;
-        const bool shared = id.startsWith("gate") || id.startsWith("mic");
-        if (! shared && id.startsWith("b_") != bassPreset) continue;
+        if (! partOfSide(id, bassPreset)) continue;
 
         float v = ranged->getDefaultValue();
         for (const auto& [name, plain] : preset.values)
@@ -762,6 +779,8 @@ juce::ValueTree VND_AMPSAudioProcessor::writeState()
     state.setProperty("knobs", knobVersion, nullptr);
     state.setProperty("sideChosen", sideChosen.load(), nullptr);
     state.setProperty("userPreset", getUserPresetName(), nullptr);
+    state.setProperty("mic1Angle", micAngle[0].load(), nullptr);
+    state.setProperty("mic2Angle", micAngle[1].load(), nullptr);
     {
         const juce::ScopedLock sl(irLock);
         if (! userIR.samples.empty())
@@ -791,6 +810,7 @@ void VND_AMPSAudioProcessor::setStateInformation(const void* data, int sizeInByt
     currentPreset = state.getProperty("preset", -1);
     sideChosen = (bool) state.getProperty("sideChosen", true);      // older sessions are guitar sessions
     setUserPresetName(state.getProperty("userPreset", "").toString());
+    readMicAngles(state);
     auto loaded = readState(state);
     {
         const juce::ScopedLock sl(irLock);
@@ -997,6 +1017,7 @@ juce::String VND_AMPSAudioProcessor::loadUserPreset(const juce::String& name)
         userIR = std::move(ir);
         cabinetDirty = true;
     }
+    if (! bassPreset) readMicAngles(state);
 
     for (auto* p : getParameters())
     {
@@ -1005,8 +1026,7 @@ juce::String VND_AMPSAudioProcessor::loadUserPreset(const juce::String& name)
         const auto id = ranged->getParameterID();
         // These belong to the guitar, the interface and the computer, not to the sound
         if (id == "inGain" || id == "inMode" || id == "quality" || id == "side") continue;
-        const bool shared = id.startsWith("gate") || id.startsWith("mic") || id == "output" || id == "pitch";
-        if (! shared && id.startsWith("b_") != bassPreset) continue;
+        if (id != "output" && id != "pitch" && ! partOfSide(id, bassPreset)) continue;
 
         // A knob that did not exist when the preset was saved goes to its default
         const auto child = state.getChildWithProperty("id", id);

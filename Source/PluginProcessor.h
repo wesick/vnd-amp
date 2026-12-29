@@ -62,6 +62,12 @@ public:
     juce::String deleteUserPreset(const juce::String& name);
     /** The saved preset that is loaded now, or empty. */
     juce::String getUserPresetName() const;
+    /** Which way microphone 1 or 2 of the Cab tab stands from the middle of its speaker (m is 0 or 1), in radians:
+        0 is to the right, negative is up. The sound follows only the distance from the middle, so this is not a
+        parameter; projects and presets keep it so that the microphones are found where they were put. */
+    float getMicAngle(int m) const { return micAngle[m].load(); }
+    void setMicAngle(int m, float radians) { micAngle[m] = radians; }
+    static constexpr float usualMicAngle[2] { -2.858f, -0.988f };
     /** The sound no longer belongs to any preset. */
     void forgetPreset() { currentPreset = -1; setUserPresetName({}); }
 
@@ -159,6 +165,8 @@ private:
     juce::String userPresetName;       // guarded by irLock
     UserIR userIR;
     juce::CriticalSection irLock;
+    std::atomic<float> micAngle[2] { usualMicAngle[0], usualMicAngle[1] };
+    void readMicAngles(const juce::ValueTree&);
     std::atomic<bool> cabinetDirty { true };
     vnd::CabSettings loadedCab;
     int loadedSource = -1;

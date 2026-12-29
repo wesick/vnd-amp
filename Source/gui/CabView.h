@@ -89,6 +89,7 @@ public:
         for (const char* id : { "cabSrc", "cabType", "cabOn", "model", "mic1Type", "mic2Type", "micPos", "micDist", "mic2Pos", "mic2Dist",
                                 "mic1Level", "mic2Level", "mic1Pan", "mic2Pan", "mic1RoomOn", "mic2RoomOn", "mic1Room", "mic2Room", "loCut", "hiCut", "width", "output" })
             now.push_back(get(id));
+        for (int m = 0; m < 2; ++m) now.push_back(processor.getMicAngle(m));
         const auto name = processor.getUserIRName();
         if (now == shown && name == irName) return;
         shown = now; irName = name;
@@ -162,6 +163,7 @@ public:
         dragged = micAt(e.position);
         if (dragged < 0) return;
         grab = head(dragged) - e.position;
+        angleBefore = processor.getMicAngle(dragged);
         processor.parameters.getParameter(dragged == 0 ? "micPos" : "mic2Pos")->beginChangeGesture();
     }
 
@@ -170,7 +172,7 @@ public:
         if (dragged < 0) return;
         const auto off = e.position + grab - speaker(dragged);
         const float far = off.getDistanceFromOrigin();
-        if (far > 2.0f) direction[dragged] = off / far;
+        if (far > 2.0f) processor.setMicAngle(dragged, std::atan2(off.y, off.x));
         auto* p = processor.parameters.getParameter(dragged == 0 ? "micPos" : "mic2Pos");
         p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, far / reach));
         refresh();
@@ -181,11 +183,17 @@ public:
     {
         if (dragged < 0) return;
         processor.parameters.getParameter(dragged == 0 ? "micPos" : "mic2Pos")->endChangeGesture();
+        if (std::abs(processor.getMicAngle(dragged) - angleBefore) > 0.0f)      // the project has something new to save
+            processor.updateHostDisplay(juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged(true));
         dragged = -1;
     }
 
     /** Where the head of a microphone is drawn (0 or 1). */
-    juce::Point<float> head(int m) const { return speaker(m) + direction[m] * (reach * get(m == 0 ? "micPos" : "mic2Pos") / 100.0f); }
+    juce::Point<float> head(int m) const
+    {
+        const float angle = processor.getMicAngle(m);
+        return speaker(m) + juce::Point<float>(std::cos(angle), std::sin(angle)) * (reach * get(m == 0 ? "micPos" : "mic2Pos") / 100.0f);
+    }
 
 private:
     static constexpr int keyTop = console::middle - 20;
@@ -335,7 +343,8 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     std::vector<float> shown;
     juce::String irName;
-    juce::Point<float> direction[2] { { -0.96f, -0.28f }, { 0.55f, -0.835f } }, grab;
+    juce::Point<float> grab;
+    float angleBefore = 0;
     bool usingIR = false;
     int size = 0, dragged = -1;
 };

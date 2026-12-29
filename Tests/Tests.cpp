@@ -1635,6 +1635,183 @@ static void testUserPresets()
     VND_AMPSAudioProcessor::setUserPresetFolder({});
 }
 
+/** Everything the Cab tab can change, set by hand in the window, saved, and brought back by a new plugin. */
+static void testCabInPresets()
+{
+    std::cout << "The cabinet and the microphones in my presets\n";
+    const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getNonexistentChildFile("vnd-cab-presets-test", "");
+    VND_AMPSAudioProcessor::setUserPresetFolder(folder);
+    const auto value = [](VND_AMPSAudioProcessor& p, const char* id) { return p.parameters.getRawParameterValue(id)->load(); };
+    const auto all = [](VND_AMPSAudioProcessor& p)
+    {
+        std::map<juce::String, float> now;
+        for (auto* x : p.getParameters())
+            if (auto* r = dynamic_cast<juce::RangedAudioParameter*>(x))
+                if (const auto id = r->getParameterID(); id != "inGain" && id != "inMode" && id != "quality" && id != "side") now[id] = r->getValue();
+        return now;
+    };
+    const auto differences = [](const std::map<juce::String, float>& a, const std::map<juce::String, float>& b)
+    {
+        juce::StringArray names;
+        for (const auto& [id, v] : a) if (std::abs(b.at(id) - v) > 1.0e-4f) names.add(id);
+        return names.joinIntoString(", ");
+    };
+    struct Window
+    {
+        explicit Window(VND_AMPSAudioProcessor& p) : editor(p.createEditor()), panel(dynamic_cast<VND_AMPSAudioProcessorEditor&>(*editor).panel)
+        {
+            p.sideChosen = true;
+            panel.animate(now += 0.1);
+            panel.turnTo(stage::back);
+            step();
+            for (auto* c : panel.getChildren()) if (auto* v = dynamic_cast<CabView*>(c)) cab = v;
+        }
+        void step() { for (int i = 0; i < 4; ++i) panel.animate(now += 0.05); }
+        void choose(const juce::String& name)
+        {
+            auto& list = panel.presetList();
+            for (int i = 0; i < list.getNumItems(); ++i)
+                if (list.getItemText(i) == name) list.setSelectedId(list.getItemId(i), juce::sendNotificationSync);
+            step();
+        }
+        std::unique_ptr<juce::AudioProcessorEditor> editor;
+        MainPanel& panel;
+        CabView* cab = nullptr;
+        double now = 1;
+    };
+    const auto drag = [](CabView& view, int mic, juce::Point<float> to)
+    {
+        const auto from = view.head(mic).translated(0, 40);
+        const auto event = [&](juce::Point<float> at, bool moved)
+        {
+            const auto time = juce::Time::getCurrentTime();
+            return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, juce::ModifierKeys::leftButtonModifier, 0.5f, 0, 0, 0, 0,
+                                    &view, &view, time, from, time, 1, moved);
+        };
+        view.mouseDown(event(from, false));
+        view.mouseDrag(event(to.translated(0, 40), true));
+        view.mouseUp(event(to.translated(0, 40), true));
+    };
+
+    const juce::String name = "Cab Test";
+    std::map<juce::String, float> saved;
+    juce::Point<float> heads[2];
+    juce::MemoryBlock session;
+    Buffer sound;
+    const auto in = chord(0.5);
+    {
+        const auto first = std::make_unique<VND_AMPSAudioProcessor>();
+        auto& p = *first;
+        Window w(p);
+        check(w.cab != nullptr && w.cab->isVisible(), "the Cab tab is there");
+        std::vector<juce::ComboBox*> micBoxes;
+        for (auto* c : w.cab->getChildren())
+        {
+            if (auto* box = dynamic_cast<juce::ComboBox*>(c))
+            {
+                if (box->indexOfItemId(100) >= 0) box->setSelectedId(102, juce::sendNotificationSync);             // another V cab
+                else if (box->getItemText(0) == "Studio Room") box->setSelectedId(4, juce::sendNotificationSync);  // the mic room
+                else micBoxes.push_back(box);
+            }
+            if (auto* knob = dynamic_cast<PhotoKnob*>(c)) knob->setValue(knob->proportionOfLengthToValue(0.62), juce::sendNotificationSync);
+        }
+        w.step();
+        check(micBoxes.size() == 2, "both microphone lists found");
+        micBoxes[0]->setSelectedId(3, juce::sendNotificationSync);
+        micBoxes[1]->setSelectedId(7, juce::sendNotificationSync);
+        for (auto* c : w.cab->getChildren())
+            if (auto* b = dynamic_cast<juce::TextButton*>(c))
+            {
+                if (b->getButtonText() == "2x12") b->onClick();
+                else if (b->getClickingTogglesState() && b->getButtonText() != "ON") b->setToggleState(true, juce::sendNotificationSync);
+                else if (b->getClickingTogglesState() && b->getX() < 1000) b->setToggleState(true, juce::sendNotificationSync);   // room sends
+            }
+        w.step();
+        drag(*w.cab, 0, { 575.0f, 270.0f });        // up and to the right of the left speaker
+        drag(*w.cab, 1, { 850.0f, 420.0f });        // down and to the left of the right one
+        w.step();
+        heads[0] = w.cab->head(0); heads[1] = w.cab->head(1);
+        saved = all(p);
+        check(heads[0].getDistanceFrom({ 575.0f, 270.0f }) < 12 && heads[1].getDistanceFrom({ 850.0f, 420.0f }) < 12, "the microphones are dragged where they should be");
+        w.panel.askPresetName();
+        w.panel.presetCard().name.setText(name, false);
+        w.panel.presetCard().accept();
+        check(p.getUserPresetName() == name, "saved with the SAVE card");
+        p.getStateInformation(session);
+        sound = render(p, in);
+    }   // the plugin is closed
+
+    {
+        const auto second = std::make_unique<VND_AMPSAudioProcessor>();
+        auto& p = *second;
+        Window w(p);
+        w.choose(name);
+        const auto wrong = differences(saved, all(p));
+        check(wrong.isEmpty(), "a new plugin gets every setting back" + (wrong.isEmpty() ? juce::String() : ": WRONG " + wrong));
+        for (int m = 0; m < 2; ++m)
+            check(w.cab->head(m).getDistanceFrom(heads[m]) < 1.0f, "microphone " + juce::String(m + 1) + " stands where it was left (off by "
+                  + juce::String(juce::roundToInt(w.cab->head(m).getDistanceFrom(heads[m]))) + " px)");
+        const auto again = render(p, in);
+        double diff = 0;
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < again.getNumSamples(); ++i) diff = std::max(diff, (double) std::abs(again.getSample(c, i) - sound.getSample(c, i)));
+        check(diff < 1.0e-4, "and sounds the same (difference " + juce::String(diff, 6) + ")");
+    }
+    {
+        const auto third = std::make_unique<VND_AMPSAudioProcessor>();
+        auto& p = *third;
+        p.setStateInformation(session.getData(), (int) session.getSize());
+        Window w(p);
+        check(w.cab->head(0).getDistanceFrom(heads[0]) < 1.0f && w.cab->head(1).getDistanceFrom(heads[1]) < 1.0f, "a project brings the microphones back where they stood");
+    }
+    {
+        // A preset from before: no record of where the microphones were drawn
+        auto xml = juce::parseXML(folder.getChildFile(name + ".vndpreset"));
+        xml->removeAttribute("mic1Angle"); xml->removeAttribute("mic2Angle");
+        xml->writeTo(folder.getChildFile("Old one.vndpreset"));
+        const auto fourth = std::make_unique<VND_AMPSAudioProcessor>(), fresh = std::make_unique<VND_AMPSAudioProcessor>();
+        auto& p = *fourth;
+        Window w(p), untouched(*fresh);
+        const auto usual = [&](int m, const char* distance)
+        {
+            const auto from = juce::Point<float>(m == 0 ? 515.6f : 894.4f, 334.0f);
+            const auto a = untouched.cab->head(m) - from, b = w.cab->head(m) - from;
+            juce::ignoreUnused(distance);
+            return std::abs(std::atan2(a.y, a.x) - std::atan2(b.y, b.x)) < 0.01f;
+        };
+        w.choose("Old one");
+        check(differences(saved, all(p)).isEmpty() && usual(0, "micPos") && usual(1, "mic2Pos"), "an older preset opens as before, the microphones on their usual side");
+        w.choose(name);
+        w.choose("Varshal - Hot Lead");
+        check(usual(0, "micPos") && usual(1, "mic2Pos"), "a factory preset puts the microphones back on their usual side");
+    }
+    {
+        // Each side's factory presets keep to their own cabinet settings
+        const auto fifth = std::make_unique<VND_AMPSAudioProcessor>();
+        auto& p = *fifth;
+        set(p, "micType", 1);                                      // the bass side's microphone
+        p.applyPreset(presetNamed("Varshal - Rock Rhythm"));
+        check((int) value(p, "micType") == 1, "a guitar factory preset leaves the bass microphone alone");
+        set(p, "side", 1); set(p, "mic1Type", 5); set(p, "mic1Pan", -40); set(p, "cabOn", 0);
+        p.applyPreset(presetNamed("Bass - HEY!! Clean"));
+        check((int) value(p, "mic1Type") == 5 && std::abs(value(p, "mic1Pan") + 40) < 0.5f, "a bass factory preset leaves the guitar microphones alone");
+        check(value(p, "cabOn") > 0.5f, "a bass factory preset switches its cabinet on, as a guitar one does");
+
+        set(p, "cabOn", 0); set(p, "b_cab", 2); set(p, "micType", 3); set(p, "micPos", 80);
+        const auto bassSaved = all(p);
+        check(p.saveUserPreset("Bass Cab").isEmpty(), "a bass preset is saved");
+        const auto sixth = std::make_unique<VND_AMPSAudioProcessor>();
+        set(*sixth, "side", 1);
+        check(sixth->loadUserPreset("Bass Cab").isEmpty(), "and loaded");
+        juce::StringArray wrong;
+        for (const char* id : { "b_cab", "cabOn", "cabSrc", "micType", "micPos", "micDist", "b_loCut", "b_hiCut", "b_width" })
+            if (std::abs(all(*sixth)[id] - bassSaved.at(id)) > 1.0e-4f) wrong.add(id);
+        check(wrong.isEmpty(), "with its whole cabinet" + (wrong.isEmpty() ? juce::String() : ": WRONG " + wrong.joinIntoString(", ")));
+    }
+    folder.deleteRecursively();
+    VND_AMPSAudioProcessor::setUserPresetFolder({});
+}
+
 int main(int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -1647,7 +1824,7 @@ int main(int argc, char** argv)
         [] { testToneStack(); }, [&] { testModels(*plugin); }, [&] { testAliasing(*plugin); }, [&] { testGate(*plugin); }, [&] { testPalm(*plugin); },
         [&] { testWidth(*plugin); }, [&] { testStateAndIR(*plugin); }, [&] { testClicksAndSpeed(*plugin); }, [&] { testExtremes(*plugin); },
         [&] { testVoicing(*plugin); }, [&] { testKnobs(*plugin); }, [&] { testPedalsAndRoom(*plugin); }, [&] { testPitchAndTuner(*plugin); }, [&] { testValves(*plugin); }, [&] { testMetal(*plugin); },
-        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); }, [&] { testVender(*plugin); }, [&] { testMics(*plugin); }, [] { testUserPresets(); }, [] { testOldQuality(); },
+        [&] { testFeel(*plugin); }, [] { testUpdate(); }, [&] { testNoBass(*plugin); }, [&] { testBass(*plugin); }, [&] { testVender(*plugin); }, [&] { testMics(*plugin); }, [] { testUserPresets(); testCabInPresets(); }, [] { testOldQuality(); },
     };
     for (size_t i = 0; i < tests.size(); ++i)
         if (what == "all" || what == juce::String((int) i))
