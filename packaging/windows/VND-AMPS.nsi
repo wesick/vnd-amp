@@ -19,6 +19,7 @@ InstallDir "$PROGRAMFILES64\VND AMPS"
 RequestExecutionLevel admin
 SetCompressor /SOLID lzma
 !define PLUGIN "VND AMPS.vst3"
+!define MODULE "Contents\x86_64-win\VND AMPS.vst3"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\VND AMPS"
 !define MUI_ICON "vnd-amps.ico"
 !define MUI_UNICON "vnd-amps.ico"
@@ -56,14 +57,26 @@ Function un.onInit
   SetRegView 64
 FunctionEnd
 
-; Puts the plugin in the folder $R0. The copy already there is set aside first, which fails while a DAW has it open,
-; and comes back if the new one cannot be written.
+; Windows lets the folder of a loaded plugin be renamed, so ask the file itself: it cannot be opened for writing then
+!macro FailIfInUse DIR
+  ClearErrors
+  ${If} ${FileExists} "${DIR}\${PLUGIN}\${MODULE}"
+    FileOpen $R1 "${DIR}\${PLUGIN}\${MODULE}" a
+    ${IfNot} ${Errors}
+      FileClose $R1
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Puts the plugin in the folder $R0. The copy already there is set aside first, and comes back if the new one cannot be written.
 Function PutPlugin
   RMDir /r "$R0\${PLUGIN}.old"
   retry:
   ${If} ${FileExists} "$R0\${PLUGIN}\*.*"
-    ClearErrors
-    Rename "$R0\${PLUGIN}" "$R0\${PLUGIN}.old"
+    !insertmacro FailIfInUse "$R0"
+    ${IfNot} ${Errors}
+      Rename "$R0\${PLUGIN}" "$R0\${PLUGIN}.old"
+    ${EndIf}
     ${If} ${Errors}
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(INUSE)" /SD IDCANCEL IDRETRY retry
       SetErrorLevel 2
@@ -110,8 +123,10 @@ SectionEnd
 Section "Uninstall"
   retry:
   ${If} ${FileExists} "$COMMONFILES64\VST3\${PLUGIN}\*.*"
-    ClearErrors
-    Rename "$COMMONFILES64\VST3\${PLUGIN}" "$COMMONFILES64\VST3\${PLUGIN}.old"
+    !insertmacro FailIfInUse "$COMMONFILES64\VST3"
+    ${IfNot} ${Errors}
+      Rename "$COMMONFILES64\VST3\${PLUGIN}" "$COMMONFILES64\VST3\${PLUGIN}.old"
+    ${EndIf}
     ${If} ${Errors}
       MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(INUSE)" /SD IDCANCEL IDRETRY retry
       SetErrorLevel 2

@@ -1106,7 +1106,7 @@ static void testBass(VND_AMPSAudioProcessor& p)
     changes("b_power", 0, "Power off");
     set(p, "b_model", 1);
     const auto svt = render(p, line);
-    for (auto [id, v, what] : { std::tuple { "b_ultraHi", 1.0f, "ULTRA HI" }, { "b_ultraLo", 1.0f, "ULTRA LO" }, { "b_bassCut", 1.0f, "BASS CUT" }, { "b_midFreq", 0.0f, "MID FREQ" } })
+    for (auto [id, v, what] : { std::tuple { "b_ultraHi", 1.0f, "SPARK" }, { "b_ultraLo", 1.0f, "WEIGHT" }, { "b_bassCut", 1.0f, "BASS CUT" }, { "b_midFreq", 0.0f, "MID FREQ" } })
     {
         set(p, "b_mid", 8);
         const auto home = render(p, line);

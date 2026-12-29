@@ -11,7 +11,7 @@ inline const std::vector<AmpEntry>& ampEntries()
     static const std::vector<AmpEntry> all
     {
         { vnd::vender,    "CLEAN",            "Blues and jazz",   0xff5aa9e6 },
-        { vnd::noSmoking, "NO\nSMOKING",       "Desert orange",    0xffff8a1f },
+        { vnd::noSmoking, "NO\nSMOKING",       "Desert fuzz",      0xfff2c230 },
         { vnd::varshal,   "POOR\nKID",         "British rock",     0xffe3b552 },
         { vnd::magma,     "DARK\nMAGMA",      "Modern wall",      0xfff08a2c },
         { vnd::v65,       "V65",        "Stage metal",      0xffe0513f },
@@ -28,7 +28,7 @@ inline const std::vector<AmpEntry>& bassEntries()
     static const std::vector<AmpEntry> all
     {
         { 14, "CLEAN\nAF",         "All-valve classic", 0xff4aa8ff },
-        { 15, "GRIT\nMUD",         "Open valve grit",   0xffff8a2a },
+        { 15, "GRIT\nMUD",         "Open valve grit",   0xff9db35c },
         { 16, "BLACKDEATH\nMIST",  "Black and death",   0xffe0303a },
         { 13, "",                  "HEY!!",             0xffb46cff },
     };

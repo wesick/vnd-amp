@@ -17,7 +17,9 @@ Check ($app.DisplayName -eq 'VND AMPS' -and $app.Publisher -eq 'Phase3 Audio') "
 Add-Type -Namespace W -Name K -MemberDefinition '[DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)] public static extern IntPtr LoadLibrary(string f); [DllImport("kernel32",CharSet=CharSet.Ansi)] public static extern IntPtr GetProcAddress(IntPtr m,string n); [DllImport("kernel32")] public static extern bool FreeLibrary(IntPtr m);'
 $m = [W.K]::LoadLibrary("$all\$dll")
 Check ($m -ne [IntPtr]::Zero -and [W.K]::GetProcAddress($m, 'GetPluginFactory') -ne [IntPtr]::Zero) 'the plugin loads'
-Check ((Run $Installer '/S') -ne 0 -and (Get-FileHash "$all\$dll").Hash -eq $want) 'while it is open, setup stops and the plugin stays whole'
+$code = Run $Installer '/S'
+Check ($code -ne 0) "while it is open, setup stops (code $code)"
+Check ((Get-FileHash "$all\$dll").Hash -eq $want -and !(Test-Path "$all.old")) 'and the plugin stays whole'
 [void][W.K]::FreeLibrary($m)
 Check ((Run $Installer '/S') -eq 0) 'installs again over itself'
 Check ((Run "$env:ProgramFiles\VND AMPS\Uninstall.exe" "/S _?=$env:ProgramFiles\VND AMPS") -eq 0) 'uninstalls'

@@ -172,7 +172,7 @@ public:
                 // Mid range: up to 10 dB up and 20 dB down, at the frequency the switch picks
                 const double f = std::exp(interpolate(s.midFreq, std::log(220.0), std::log(800.0), std::log(3000.0)));
                 eqLoMid.peak(fs, f, 0.9, (s.mid > 5 ? 2.0 : 4.0) * step(s.mid));
-                eqSwitchA.lowShelf(fs, 70, 6.0 * s.ultraLo);  // ULTRA LO: more bottom, less middle
+                eqSwitchA.lowShelf(fs, 70, 6.0 * s.ultraLo);  // WEIGHT: more bottom, less middle
                 eqSwitchB.peak(fs, 500, 0.6, -8.0 * s.ultraLo);
                 eqSwitchC.highShelf(fs, 5000, 9.0 * s.ultraHi);
                 mud.lowShelf(fs, 140, -10.0 * s.bassCut);     // BASS CUT

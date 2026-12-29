@@ -131,8 +131,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
 
     toggle("cabOn", "Cab On", true);
     choice("cabSrc", "Cab Source", { "Built-in", "User IR" }, 0);
-    choice("cabType", "Cabinet", { "British 4x12 V30", "British 4x12 Greenback", "German 4x12 V30",
-                                   "American 2x12 Open", "Bass 8x10", "Bass 4x10 + Tweeter", "American 4x12 Oversized V30",
+    choice("cabType", "Cabinet", { "4x12 Street Fight", "4x12 Old Pub", "4x12 Concrete",
+                                   "2x12 Open Road", "Bass 8x10", "Bass 4x10 + Tweeter", "4x12 Big Room",
                                    "2x12 Poor Kid", "4x12 Poor Kid",
                                    "2x12 Poor Kid Vintage", "4x12 Poor Kid Vintage",
                                    "2x12 Dark Magma", "4x12 Dark Magma",
@@ -143,7 +143,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
                                    "2x12 Night Shift", "4x12 Night Shift",
                                    "2x12 Iron Lung", "4x12 Iron Lung",
                                    "2x12 Clean", "4x12 Clean",
-                                   "2x12 Valnico Blue", "4x12 Valnico Blue",
+                                   "2x12 Blue Hour", "4x12 Blue Hour",
                                    "2x12 Loud Neighbor", "4x12 Loud Neighbor" }, 7 + 1);
     choice("micType", "Microphone", { "Dynamic 57", "Dynamic 421", "Ribbon 121", "Condenser 87", "57 + 421", "57 + 121" }, 4);
     number("micPos", "Mic Position", 0, 100, 30, "%", 0);
@@ -188,8 +188,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("b_master", "Bass Master", 0, 10, 5);
     choice("b_midFreq", "Bass Mid Frequency", { "220 Hz", "800 Hz", "3 kHz" }, 1);
     toggle("b_dirty", "Bass Dirty Channel", true);
-    toggle("b_ultraHi", "Bass Ultra Hi", false);
-    toggle("b_ultraLo", "Bass Ultra Lo", false);
+    toggle("b_ultraHi", "Bass Spark", false);
+    toggle("b_ultraLo", "Bass Weight", false);
     toggle("b_bassCut", "Bass Cut", false);
     toggle("b_power", "Bass Amp Power", true);
     toggle("b_valveOn", "Bass Valve Power On", true);
