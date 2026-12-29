@@ -18,14 +18,14 @@ const std::vector<Preset>& getPresets()
     static const std::vector<Preset> presets
     {
         { "Default", {} },
-        { "Clean Vender - Relaxed Blues", { { "model", vender }, { "gain", 6.5f }, { "bass", 4.5f }, { "mid", 6 }, { "hiMid", 5 }, { "treble", 5.5f }, { "spring", 2.5f }, { "master", 6 }, { "cabType", 25 }, { "micType", 5 }, { "gateOn", 0 }, { "palmOn", 0 } } },
-        { "Clean Vender - Warm Jazz", { { "model", vender }, { "gain", 4 }, { "bass", 4 }, { "mid", 6.5f }, { "hiMid", 4 }, { "treble", 3.5f }, { "spring", 2 }, { "master", 5 }, { "cabType", 25 }, { "micType", 2 }, { "gateOn", 0 }, { "palmOn", 0 } } },
-        { "Clean Vender - Crystal", { { "model", vender }, { "gain", 4 }, { "bright", 1 }, { "bass", 3.5f }, { "mid", 5 }, { "hiMid", 5 }, { "treble", 5.5f }, { "spring", 3 }, { "master", 5 }, { "cabType", 25 }, { "micType", 3 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 25 } } },
-        { "Clean Vender - Edge Of Breakup", { { "model", vender }, { "gain", 8 }, { "bass", 3 }, { "mid", 7 }, { "hiMid", 6 }, { "treble", 5 }, { "spring", 2 }, { "master", 8 }, { "cabType", 25 }, { "micType", 5 }, { "gateOn", 0 }, { "palmOn", 0 } } },
+        { "Clean - Relaxed Blues", { { "model", vender }, { "gain", 6.5f }, { "bass", 4.5f }, { "mid", 6 }, { "hiMid", 5 }, { "treble", 5.5f }, { "spring", 2.5f }, { "master", 6 }, { "cabType", 25 }, { "micType", 5 }, { "gateOn", 0 }, { "palmOn", 0 } } },
+        { "Clean - Warm Jazz", { { "model", vender }, { "gain", 4 }, { "bass", 4 }, { "mid", 6.5f }, { "hiMid", 4 }, { "treble", 3.5f }, { "spring", 2 }, { "master", 5 }, { "cabType", 25 }, { "micType", 2 }, { "gateOn", 0 }, { "palmOn", 0 } } },
+        { "Clean - Crystal", { { "model", vender }, { "gain", 4 }, { "bright", 1 }, { "bass", 3.5f }, { "mid", 5 }, { "hiMid", 5 }, { "treble", 5.5f }, { "spring", 3 }, { "master", 5 }, { "cabType", 25 }, { "micType", 3 }, { "gateOn", 0 }, { "palmOn", 0 }, { "width", 25 } } },
+        { "Clean - Edge Of Breakup", { { "model", vender }, { "gain", 8 }, { "bass", 3 }, { "mid", 7 }, { "hiMid", 6 }, { "treble", 5 }, { "spring", 2 }, { "master", 8 }, { "cabType", 25 }, { "micType", 5 }, { "gateOn", 0 }, { "palmOn", 0 } } },
         { "No Smoking - Fat Crunch", { { "model", noSmoking }, { "gain", 6 }, { "bass", 5 }, { "mid", 6.5f }, { "treble", 5.5f }, { "master", 5 }, { "cabType", 16 }, { "micType", 4 }, { "tight", 60 }, { "gateThr", -68 }, { "palmAmt", 30 } } },
         { "No Smoking - Desert Fuzz Wall", { { "model", noSmoking }, { "gain", 8.5f }, { "bass", 6.5f }, { "mid", 6 }, { "treble", 5 }, { "master", 6 }, { "cabType", 16 }, { "micType", 4 }, { "tight", 45 }, { "gateThr", -64 }, { "palmAmt", 30 } } },
-        { "Varshal - Rock Rhythm", { { "model", varshal }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 6.6f }, { "treble", 5 }, { "cabType", 8 }, { "micType", 4 }, { "tight", 60 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
-        { "Varshal - Hot Lead", { { "model", varshal }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 7 }, { "mid", 7.4f }, { "cabType", 30 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 28 }, { "gateRel", 160 }, { "palmAmt", 25 } } },
+        { "Poor Kid - Rock Rhythm", { { "model", varshal }, { "gain", 6.5f }, { "bass", 5 }, { "mid", 6.6f }, { "treble", 5 }, { "cabType", 8 }, { "micType", 4 }, { "tight", 60 }, { "gateThr", -68 }, { "palmAmt", 35 } } },
+        { "Poor Kid - Hot Lead", { { "model", varshal }, { "odOn", 1 }, { "odDrive", 3 }, { "odTone", 5 }, { "odLevel", 7 }, { "gain", 7 }, { "mid", 7.4f }, { "cabType", 30 }, { "micType", 5 }, { "width", 30 }, { "roomOn", 1 }, { "roomType", 2 }, { "roomMix", 28 }, { "gateRel", 160 }, { "palmAmt", 25 } } },
         { "Dark Magma - Metal Rhythm", { { "model", magma }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odTone", 5 }, { "odLevel", 6 }, { "gain", 5 }, { "bass", 4 }, { "mid", 5.5f }, { "treble", 5.5f }, { "presence", 5 }, { "master", 3.5f }, { "cabType", 12 }, { "micType", 4 }, { "tight", 90 }, { "gateThr", -58 }, { "gateRel", 45 }, { "palmAmt", 55 } } },
         { "V65 - Stage Metal", { { "model", v65 }, { "odOn", 1 }, { "odDrive", 0.5f }, { "odLevel", 6 }, { "gain", 6 }, { "bass", 5 }, { "mid", 5 }, { "treble", 5 }, { "presence", 5 }, { "depth", 5 }, { "master", 4 }, { "cabType", 20 }, { "micType", 4 }, { "tight", 80 }, { "gateThr", -58 }, { "gateRel", 50 }, { "palmAmt", 60 } } },
         { "Black Waters - Big Rhythm", { { "model", voldano }, { "gain", 6.3f }, { "bass", 5 }, { "mid", 5.8f }, { "treble", 4.2f }, { "presence", 3.4f }, { "cabType", 18 }, { "micType", 4 }, { "tight", 75 }, { "gateThr", -62 }, { "gateRel", 60 }, { "palmAmt", 50 } } },
@@ -96,7 +96,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("gateRel", "Gate Release", 10, 400, 80, "ms", 0, 80);
 
     choice("model", "Amp", { "(removed)", "(removed) ", "(removed)  ", "(removed)   ", "(removed)    ", "(removed)     ", "(removed)      ",
-                             "Clean Vender", "No Smoking", "Varshal", "Dark Magma", "V65", "Black Waters" }, vnd::varshal);
+                             "Clean", "No Smoking", "Poor Kid", "Dark Magma", "V65", "Black Waters" }, vnd::varshal);
     toggle("valveOn", "Valve Power On", true);
     choice("valve", "Power Valves", { "Stock", "EL34", "6L6", "EL84" }, vnd::valveStock);
     number("gain", "Gain", 0, 10, 5);
@@ -131,20 +131,20 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
 
     toggle("cabOn", "Cab On", true);
     choice("cabSrc", "Cab Source", { "Built-in", "User IR" }, 0);
-    choice("cabType", "Cabinet", { "British 4x12 V30", "British 4x12 Greenback", "German 4x12 V30",
-                                   "American 2x12 Open", "Bass 8x10", "Bass 4x10 + Tweeter", "American 4x12 Oversized V30",
-                                   "2x12 Varshal 1960", "4x12 Varshal 1960",
-                                   "2x12 Varshal Vintage", "4x12 Varshal Vintage",
+    choice("cabType", "Cabinet", { "4x12 Street Fight", "4x12 Old Pub", "4x12 Concrete",
+                                   "2x12 Open Road", "Bass 8x10", "Bass 4x10 + Tweeter", "4x12 Big Room",
+                                   "2x12 Poor Kid", "4x12 Poor Kid",
+                                   "2x12 Poor Kid Vintage", "4x12 Poor Kid Vintage",
                                    "2x12 Dark Magma", "4x12 Dark Magma",
-                                   "2x12 Vnlg Pro", "4x12 Vnlg Pro",
-                                   "2x12 Vrange", "4x12 Vrange",
-                                   "2x12 Voldano", "4x12 Voldano",
+                                   "2x12 Cold Steel", "4x12 Cold Steel",
+                                   "2x12 No Smoking", "4x12 No Smoking",
+                                   "2x12 Black Waters", "4x12 Black Waters",
                                    "2x12 V65", "4x12 V65",
-                                   "2x12 Vogner", "4x12 Vogner",
-                                   "2x12 Viezel", "4x12 Viezel",
-                                   "2x12 Vender", "4x12 Vender",
-                                   "2x12 Valnico Blue", "4x12 Valnico Blue",
-                                   "2x12 Vriedman", "4x12 Vriedman" }, 7 + 1);
+                                   "2x12 Night Shift", "4x12 Night Shift",
+                                   "2x12 Iron Lung", "4x12 Iron Lung",
+                                   "2x12 Clean", "4x12 Clean",
+                                   "2x12 Blue Hour", "4x12 Blue Hour",
+                                   "2x12 Loud Neighbor", "4x12 Loud Neighbor" }, 7 + 1);
     choice("micType", "Microphone", { "Dynamic 57", "Dynamic 421", "Ribbon 121", "Condenser 87", "57 + 421", "57 + 121" }, 4);
     number("micPos", "Mic Position", 0, 100, 30, "%", 0);
     number("micDist", "Mic Distance", 0, 100, 10, "%", 0);
@@ -188,8 +188,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("b_master", "Bass Master", 0, 10, 5);
     choice("b_midFreq", "Bass Mid Frequency", { "220 Hz", "800 Hz", "3 kHz" }, 1);
     toggle("b_dirty", "Bass Dirty Channel", true);
-    toggle("b_ultraHi", "Bass Ultra Hi", false);
-    toggle("b_ultraLo", "Bass Ultra Lo", false);
+    toggle("b_ultraHi", "Bass Spark", false);
+    toggle("b_ultraLo", "Bass Weight", false);
     toggle("b_bassCut", "Bass Cut", false);
     toggle("b_power", "Bass Amp Power", true);
     toggle("b_valveOn", "Bass Valve Power On", true);
@@ -209,7 +209,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout VND_AMPSAudioProcessor::crea
     number("b_drvLevel", "Bass Drive Level", 0, 10, 5);
     choice("channel", "Channel", { "Rhythm", "Lead" }, 1);        // for the amps with two channels
     number("drive", "Drive", 0, 10, 0);                          // only on the Dark Magma
-    toggle("bright", "Bright", false);                           // these three only on the Clean Vender
+    toggle("bright", "Bright", false);                           // these three only on the Clean
     number("hiMid", "High Mid", 0, 10, 5);
     number("spring", "Spring Reverb", 0, 10, 2.5f);
 

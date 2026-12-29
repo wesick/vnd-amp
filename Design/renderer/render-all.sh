@@ -2,7 +2,7 @@
 # Renders every picture the plugin uses into ../../Assets (about half an hour on an M4).
 # Usage: ./render-all.sh [path of the compiled studio] [output folder] [amps, for example "7 9 10 12"]
 # Pictures that already exist are kept: delete the ones that should be made again.
-# The Varshal (9) has a photograph on its front, see Design/photos. The backs stand on plain grey paper.
+# The Poor Kid (9) has a photograph on its front, see Design/photos. The backs stand on plain grey paper.
 cd "$(dirname "$0")"
 STUDIO=${1:-/tmp/vnd-studio}
 A=${2:-../../Assets}; mkdir -p "$A"

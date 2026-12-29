@@ -209,7 +209,7 @@ void testModels(VND_AMPSAudioProcessor& p)
         set(p, "model", (float) m); set(p, "gateOn", 0); set(p, "cabType", (float) vnd::matchingCab(m));
         const auto out = render(p, in);
         const double level = db(rms(out, 0.1, 1.5));
-        if (m == vnd::vender) check(level > -26 && level < -16 && out.getMagnitude(0, out.getNumSamples()) < 0.95f, "the Clean Vender keeps its attack: RMS " + juce::String(level, 1) + ", peak " + juce::String(db(out.getMagnitude(0, out.getNumSamples())), 1) + " dB");      // it does not squeeze, so it measures lower than the rest
+        if (m == vnd::vender) check(level > -26 && level < -16 && out.getMagnitude(0, out.getNumSamples()) < 0.95f, "the Clean keeps its attack: RMS " + juce::String(level, 1) + ", peak " + juce::String(db(out.getMagnitude(0, out.getNumSamples())), 1) + " dB");      // it does not squeeze, so it measures lower than the rest
         else { lo = std::min(lo, level); hi = std::max(hi, level); }
 
         juce::String thd;
@@ -257,7 +257,7 @@ void testVoicing(VND_AMPSAudioProcessor& p)
         std::cout << "        " << juce::String(i).paddedLeft(' ', 2) << " ";
         for (double x : v) std::cout << juce::String(x - ref, 1).paddedLeft(' ', 7);
         std::cout << "  " << names[i] << "\n";
-        if (! names[i].startsWith("Bass - ") && ! names[i].startsWith("Clean Vender")) fizz = fizz || v[11] - ref > -27 || v[10] - v[8] > -4;
+        if (! names[i].startsWith("Bass - ") && ! names[i].startsWith("Clean - ")) fizz = fizz || v[11] - ref > -27 || v[10] - v[8] > -4;
     }
     check(! fizz, "no fizz: 6 kHz well under 2.5 kHz, 10 kHz at least 28 dB down");
 }
@@ -599,7 +599,7 @@ void testStateAndIR(VND_AMPSAudioProcessor& p)
 void testClicksAndSpeed(VND_AMPSAudioProcessor& p)
 {
     std::cout << "Latency and CPU\n";
-    p.applyPreset(presetNamed("Varshal - Rock Rhythm"));
+    p.applyPreset(presetNamed("Poor Kid - Rock Rhythm"));
     const auto in = chord(5.0);
     const auto t = juce::Time::getMillisecondCounterHiRes();
     render(p, in, 64);
@@ -965,7 +965,7 @@ static void testNoBass(VND_AMPSAudioProcessor& p)
         p.setStateInformation(old.getData(), (int) old.getSize());
         return std::pair { (int) *p.parameters.getRawParameterValue("model"), (int) p.currentPreset };
     };
-    check(reopen(vnd::bassGrind, 9) == std::pair { (int) vnd::vender, -1 }, "an old bass session opens on the Clean Vender");
+    check(reopen(vnd::bassGrind, 9) == std::pair { (int) vnd::vender, -1 }, "an old bass session opens on the Clean");
     check(reopen(vnd::rectified, 3) == std::pair { (int) vnd::magma, -1 }, "a session with a VND style amp opens on the nearest one");
     check(reopen(vnd::varshal, 20) == std::pair { (int) vnd::varshal, -1 }, "an older session forgets the preset number, not the amp");
 }
@@ -1106,7 +1106,7 @@ static void testBass(VND_AMPSAudioProcessor& p)
     changes("b_power", 0, "Power off");
     set(p, "b_model", 1);
     const auto svt = render(p, line);
-    for (auto [id, v, what] : { std::tuple { "b_ultraHi", 1.0f, "ULTRA HI" }, { "b_ultraLo", 1.0f, "ULTRA LO" }, { "b_bassCut", 1.0f, "BASS CUT" }, { "b_midFreq", 0.0f, "MID FREQ" } })
+    for (auto [id, v, what] : { std::tuple { "b_ultraHi", 1.0f, "SPARK" }, { "b_ultraLo", 1.0f, "WEIGHT" }, { "b_bassCut", 1.0f, "BASS CUT" }, { "b_midFreq", 0.0f, "MID FREQ" } })
     {
         set(p, "b_mid", 8);
         const auto home = render(p, line);
@@ -1280,7 +1280,7 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
         const auto mine = folder.getChildFile("presets");
         mine.deleteRecursively();
         VND_AMPSAudioProcessor::setUserPresetFolder(mine);
-        p.applyPreset(presetNamed("Varshal - Hot Lead"));
+        p.applyPreset(presetNamed("Poor Kid - Hot Lead"));
         p.saveUserPreset("My Lead"); p.saveUserPreset("Vandal Riff");
         run(0.3); save("p1-saved");
         panel.askPresetName(); run(0.1); save("p2-name"); panel.presetCard().setVisible(false);
@@ -1290,7 +1290,7 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
     }
     p.applyPreset(presetNamed("V65 - Stage Metal")); render(p, palmMutes(0.4)); run(1.2); save("1-amp");
     panel.turnTo(1); save("3-cab-at-once"); run(1); save("3-cab");
-    p.applyPreset(presetNamed("Varshal - Hot Lead")); set(p, "delayOn", 1); panel.turnTo(2); run(1); save("5-pedals");
+    p.applyPreset(presetNamed("Poor Kid - Hot Lead")); set(p, "delayOn", 1); panel.turnTo(2); run(1); save("5-pedals");
     set(p, "delayOn", 0); set(p, "odOn", 0); run(0.2); save("5-pedals-off"); set(p, "odOn", 1);
     panel.turnTo(0); run(1.2);
     for (int m = vnd::firstV; m < vnd::numModels; ++m) { set(p, "model", (float) m); render(p, palmMutes(0.4)); run(0.2); save("change" + juce::String(m)); run(0.8); save("amp" + juce::String(m)); }
@@ -1341,7 +1341,7 @@ static void testWindow(VND_AMPSAudioProcessor& p, const juce::File& folder)
     for (int m : { (int) vnd::vender, (int) vnd::varshal, (int) vnd::magma, (int) vnd::voldano })
     {
         const auto name = "studio" + juce::String(m);
-        p.applyPreset(presetNamed(m == vnd::vender ? "Clean Vender - Relaxed Blues" : "Varshal - Hot Lead")); set(p, "model", (float) m); set(p, "roomOn", 1); render(p, palmMutes(0.2)); run(1.2);
+        p.applyPreset(presetNamed(m == vnd::vender ? "Clean - Relaxed Blues" : "Poor Kid - Hot Lead")); set(p, "model", (float) m); set(p, "roomOn", 1); render(p, palmMutes(0.2)); run(1.2);
         panel.turnTo(1); run(1.2); save(name + "-back");
         panel.turnTo(2); run(1.2); save(name + "-pedals"); panel.turnTo(0); run(1.4);
     }
@@ -1442,7 +1442,7 @@ static std::vector<float> jazzChords()
 
 static void testVender(VND_AMPSAudioProcessor& p)
 {
-    std::cout << "Clean Vender: every knob, BRIGHT and the springs\n";
+    std::cout << "Clean: every knob, BRIGHT and the springs\n";
     const auto home = [&] { p.applyPreset(0); set(p, "model", vnd::vender); set(p, "cabType", (float) vnd::matchingCab(vnd::vender)); set(p, "gateOn", 0); set(p, "palmOn", 0); set(p, "spring", 0); set(p, "master", 5); };
     std::vector<float> part((size_t) (1.2 * fs));
     int k = 0; for (double f : { 110.0, 164.8, 220.0, 277.2, 329.6 }) string(part, 0.01 * k++, f, 1.1, 2.5, 0.006, 0.07);
@@ -1577,7 +1577,7 @@ static void testUserPresets()
         // On the heap: a few of these overflow the small stack that Windows gives
         const auto first = std::make_unique<VND_AMPSAudioProcessor>();
         auto& p = *first;
-        p.applyPreset(presetNamed("Varshal - Hot Lead"));
+        p.applyPreset(presetNamed("Poor Kid - Hot Lead"));
         set(p, "gain", 3.3f); set(p, "output", -4); set(p, "pitch", -2); set(p, "delayOn", 1); set(p, "inGain", 6);
         check(VND_AMPSAudioProcessor::getUserPresetNames(false).isEmpty(), "no presets of my own at first");
         check(p.saveUserPreset("   ").isNotEmpty() && p.saveUserPreset("CON").isNotEmpty(), "a name that cannot be a file is refused");
@@ -1917,14 +1917,14 @@ int main(int argc, char** argv)
             saveWav(folder.getChildFile(name + ".wav"), out);
         };
         for (int i = 1; i < names.size(); ++i)
-            if (names[i].startsWith("Clean Vender")) { p.applyPreset(i); save(names[i], render(p, names[i].contains("Jazz") ? jazz : blues)); }
+            if (names[i].startsWith("Clean - ")) { p.applyPreset(i); save(names[i], render(p, names[i].contains("Jazz") ? jazz : blues)); }
         std::vector<float> lick(blues.begin(), blues.begin() + (int) (1.9 * fs));
         for (auto [id, title] : { std::pair { "gain", "GAIN 1 to 10" }, { "spring", "REVERB 1 to 10" }, { "hiMid", "HIGH MID 1 to 10" } })
         {
             Buffer all(2, 10 * (int) lick.size()); all.clear();
             for (int k = 1; k <= 10; ++k)
             {
-                p.applyPreset(names.indexOf("Clean Vender - Relaxed Blues")); set(p, id, (float) k);
+                p.applyPreset(names.indexOf("Clean - Relaxed Blues")); set(p, id, (float) k);
                 const auto out = render(p, lick);
                 for (int c = 0; c < 2; ++c) all.copyFrom(c, (k - 1) * (int) lick.size(), out, c, 0, (int) lick.size());
             }

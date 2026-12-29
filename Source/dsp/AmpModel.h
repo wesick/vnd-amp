@@ -9,7 +9,7 @@ namespace vnd
 {
 // Order is stored in sessions: only add at the end
 enum Model { clean, brit, solo, prog, bassGrind, us51, rectified,                // the VND style, no longer offered
-             vender, noSmoking, varshal, magma, v65, voldano, numModels };       // the V series. V65: FullCircuit.h, Dark Magma: FullRectifier.h, Clean Vender: FullClean.h, the others: Circuit.h
+             vender, noSmoking, varshal, magma, v65, voldano, numModels };       // the V series. V65: FullCircuit.h, Dark Magma: FullRectifier.h, Clean: FullClean.h, the others: Circuit.h
 constexpr int firstV = vender;
 
 /** The VND style amps are gone: a project that used one opens on the nearest of the others. */
@@ -51,7 +51,7 @@ inline GateFeel gateFeel(int model, bool lead, double gain)
 {
     const double more = 0.5 * (gain - 5.0);
     if (model == varshal) return { -4 + more, 10 };
-    if (model == noSmoking) return { 2 + more, 9 };       // some 6 dB more hiss than the Varshal
+    if (model == noSmoking) return { 2 + more, 9 };       // some 6 dB more hiss than the Poor Kid
     if (model == magma)   return { 2 + more, 8 };
     if (model == v65)     return lead ? GateFeel { 3 + more, 8 } : GateFeel { -2 + more, 9 };
     return {};
@@ -73,9 +73,9 @@ inline const Firmness& getFirmness(int model)
         { 180, -6.0, 230, -2.0, 90, 0.5, 1.4 },      // US 51
         { 190, -12.0, 230, -4.0, 90, 0.0, 2.8 },      // Rectified
         none, none,
-        none,                                   // Varshal, a rock amp: meant to be round
+        none,                                   // Poor Kid, a rock amp: meant to be round
         none, none,                             // Dark Magma and V65, all in their circuits
-        { 180, -2.0, 230, -1.0, 90, 0.5, 1.0 },      // Voldano
+        { 180, -2.0, 230, -1.0, 90, 0.5, 1.0 },      // Black Waters
     };
     return all[std::clamp(model, 0, (int) numModels - 1)];
 }

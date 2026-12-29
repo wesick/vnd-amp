@@ -1,4 +1,4 @@
-# Makes the Clean Vender's front out of the user's photograph: knobs without a painted mark, BRIGHT with its light on and off.
+# Makes the Clean's front out of the user's photograph: knobs without a painted mark, BRIGHT with its light on and off.
 #   sips -s format png vender-from-user.webp --out <folder>/src.png
 #   python3 vender.py <folder> && swiftc page-to-files.swift -o <folder>/run && <folder>/run file://<folder>/make.html <folder>
 # off.png -> Assets/amp7.jpg, on.png -> amp7bright.jpg. Where the knobs are: stage::knobOnPhoto in Source/gui/Stage.h

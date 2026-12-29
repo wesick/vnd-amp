@@ -462,7 +462,7 @@ void MainPanel::makeBassControls()
             const auto& key = stage::bassKeys(model)[(size_t) i];
             const bool on = processor.parameters.getRawParameterValue(key.id)->load() > 0.5f;
             choose(key.id, (float) (key.sets < 0 ? (on ? 0 : 1) : key.sets));
-            // BASS CUT and ULTRA LO are two ends of one switch
+            // BASS CUT and WEIGHT are two ends of one switch
             if (! on && juce::String(key.id) == "b_bassCut") choose("b_ultraLo", 0);
             if (! on && juce::String(key.id) == "b_ultraLo") choose("b_bassCut", 0);
         };

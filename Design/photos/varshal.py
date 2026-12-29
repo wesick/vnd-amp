@@ -1,4 +1,4 @@
-# Makes the Varshal's front out of the user's photograph: other letters, and knobs without a painted mark.
+# Makes the Poor Kid's front out of the user's photograph: other letters, and knobs without a painted mark.
 #   sips -s format png varshal-from-user.webp --out <folder>/src.png
 #   python3 varshal.py <folder> && swiftc page-to-files.swift -o <folder>/run && <folder>/run file://<folder>/make.html <folder>
 # Then varshal-clean.png as Assets/amp9.jpg. Where the knobs are: stage::knobOnPhoto in Source/gui/Stage.h
@@ -31,7 +31,7 @@ function go(){
  const say=(t,x,y,px,sp,al)=>{ h.font='800 '+px+'px Avenir'; h.letterSpacing=sp+'px'; h.textAlign='left'; const w=h.measureText(t).width-sp; const X=al=='l'?x:x-w/2;
    h.fillStyle='rgba(255,226,160,.35)'; h.fillText(t,X+.3,y+.9); h.fillStyle='rgba(18,12,5,.97)'; h.fillText(t,X,y); };
  const L=['GAIN','TIGHT','BASS','MID','TREBLE','PRESENCE','DEPTH','MASTER'], X=[377,512.5,648,783,918.5,1054,1189.5,1325];
- L.forEach((t,i)=>say(t,X[i],643.3,19.6,1.15)); say('INPUT',256,643.3,19.6,1.15); say('POWER',1460,643.3,19.6,1.15); say('VARSHAL',220,505.6,22.5,1.4,'l');
+ L.forEach((t,i)=>say(t,X[i],643.3,19.6,1.15)); say('INPUT',256,643.3,19.6,1.15); say('POWER',1460,643.3,19.6,1.15); say('POOR KID',220,505.6,22.5,1.4,'l');
  const clean=out.toDataURL('image/png');
  h.lineCap='butt'; const V=[.62,.3,.5,.66,.52,.55,.45,.5]; K.forEach(([f],i)=>{ const a=(225-270*V[i])*Math.PI/180,ca=Math.cos(a),sa=-Math.sin(a),cy=566; h.strokeStyle='#e9e6de'; h.lineWidth=5.4; h.beginPath(); h.moveTo(f+ca*13,cy+sa*13); h.lineTo(f+ca*31,cy+sa*31); h.stroke(); });
  window.result=JSON.stringify({'varshal-clean.png':clean,'varshal-marks.png':out.toDataURL('image/png')});
